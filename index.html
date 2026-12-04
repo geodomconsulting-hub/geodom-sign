@@ -1,0 +1,1973 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+  <title>GEODOM Sign | Firma Elettronica Documenti – GEODOM Consulting</title>
+  <meta name="description" content="Piattaforma autonoma di firma elettronica remota per documenti e atti professionali (preventivi, lettere d'incarico, deleghe, verbali, contratti) di GEODOM Consulting." />
+
+  <!-- Tipografia istituzionale (Inter) e calligrafica per firma tipografica (Great Vibes) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            geodom: {
+              navy: '#0F2942',
+              slate: '#1E293B',
+              bronze: '#B45309',
+              tech: '#0284C7',
+            }
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            signature: ['"Great Vibes"', 'cursive'],
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- PDF.js (rendering ad alta definizione) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <!-- pdf-lib (manipolazione PDF, apposizione firma e pagina Audit Trail) -->
+  <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+
+  <!-- Stili CSS unificati -->
+  <style>
+    :root {
+      --geodom-navy: #0F2942;
+      --geodom-slate: #1E293B;
+      --geodom-bronze: #B45309;
+      --geodom-tech: #0284C7;
+    }
+
+    #pdf-viewer-container::-webkit-scrollbar {
+      width: 10px;
+      height: 10px;
+    }
+
+    #pdf-viewer-container::-webkit-scrollbar-track {
+      background: #e2e8f0;
+      border-radius: 6px;
+    }
+
+    #pdf-viewer-container::-webkit-scrollbar-thumb {
+      background: #94a3b8;
+      border-radius: 6px;
+      border: 2px solid #e2e8f0;
+    }
+
+    #pdf-viewer-container::-webkit-scrollbar-thumb:hover {
+      background: var(--geodom-navy);
+    }
+
+    .pdf-page-card {
+      background: #ffffff;
+      box-shadow: 0 4px 16px -2px rgba(15, 41, 66, 0.14), 0 2px 6px -1px rgba(15, 41, 66, 0.08);
+      border-radius: 4px;
+      overflow: hidden;
+      position: relative;
+      transition: transform 0.15s ease;
+    }
+
+    .pdf-page-card canvas {
+      display: block;
+      max-width: 100%;
+      height: auto !important;
+    }
+
+    .pdf-page-badge {
+      position: absolute;
+      bottom: 8px;
+      right: 10px;
+      background: rgba(15, 41, 66, 0.72);
+      color: #ffffff;
+      font-size: 10px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 9999px;
+      pointer-events: none;
+      letter-spacing: 0.03em;
+    }
+
+    #signature-canvas {
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .signature-pad-wrapper {
+      background-image: radial-gradient(#cbd5e1 0.8px, transparent 0.8px);
+      background-size: 16px 16px;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .signature-pad-wrapper:focus-within,
+    .signature-pad-wrapper.is-drawing {
+      border-color: var(--geodom-tech);
+      box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.12);
+    }
+
+    .tab-btn.active {
+      border-bottom-color: var(--geodom-navy);
+      color: var(--geodom-navy);
+    }
+
+    @keyframes fadeSlideUp {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    #confirmation-panel:not(.hidden),
+    #admin-result-box:not(.hidden) {
+      animation: fadeSlideUp 0.3s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-geodom-slate font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- ==================== HEADER ISTITUZIONALE ==================== -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+      
+      <!-- Logo GEODOM Consulting -->
+      <div class="flex items-center gap-3 min-w-0">
+        <a href="https://www.geodom.it" target="_blank" rel="noopener noreferrer" class="flex items-center gap-3 group focus:outline-none">
+          <img src="data:image/png;base64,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bNSouctk5jwogzIogzIof13SduONp/UuuOvp7lvv/A1l2kM6HnxwZNcttz/Rc8sdS1fMm8czxbbrb1jUPm8eH/dd98DDt67/9BeHdj/wwGlrF93/9KqFi37WdvPNeSvm3TZHbd99992zO2+af+aah740c/OX/vaiBMW/9X/z5V+vX/TAsq0Pfr6s7+Ev3Np956KpbTcvOK9j7ryL22ffwG8v6L3ns1evf/Bh/q96K26Zv2DDPfcv756/8AdrZ8w47lj7Vyvdc+eOaps9p7Xn1jvu65p7y/wVV1wxpmXW7OqOOTd+t/O6GxbVX35l25Njx+a1T5u5ouWyqfwWgJ7b765et3DRlPrpMx/vvmvRF7vuuGt6/axZBU1XXP14w5QpPAtvv3nez2suu2wegX5szX2f+QYGSzY8+MVZ3TfN37L6true2PGVb45vmT7zZ1Vnnbtw5U23frX1imt+j2ex99x577+uvefBLzfMnHlt65y5DX2f+dx1dJLc2jR9+uBfX3ySVF948YKaiy/9vnzJmmfPPpMAJkugygmTflpz1rl3dN04/8ft185e2njplVO759/1WNfCRedXn3feA7UXTHm6/uKL+eB+w8WX/LL6rLP4lZT2OXN/UHneeXO6b134w1UL707e09hz+13PdN2x6AasN19+9U8qRo+dt/buz9y3Ys7N8eap197XfcudD9HJ8unWa697rH3WrGtQwrVdOHVSYmrum2sHRUr87Mm3xyZPfkS+ZI1z5pxTd9XVVKoJiZ166g9rJ0++u/umBb/omr9wbuu1M/9z1e13l6++5S7uCmvOPPfauosurag9f8qNdedf+L34xIkL8H7nDfN+WnPBBTf03Hbnj9bc9YC4n5Gk9/ZPlay+Y9EdWG++YtqP4+PG3dy74O4vdd88/6HmK6/+VufsG5esumX+3I4Z1/+249q5F6+YccOYuvOmlFdPvoDfCDsox5CWyy+f2HLZVe2tV15zYeecG69om3XDpIaLLovVXXjxnU2XX31Z3UWXrKw49dSTe+bf1bHx84+c037p1besvO6GRM9tCy9ZMfvmGztuuWVk/SWXPxyfdPa3a86fclvdlEsebZ8x4/SOubc0t8+4/oyVN9/+6+75d/xH3ZQpE1dcOTe/d+E9TT133sOnm7RMnf6r2GkT71pz92f+ac2n7v167YgRQ1suv+o9uPu6yy+/qXnmdU9TDB9dce553y4/fwqf8DYonyCN5182vWPW3OLOebctWX3rp8ZXTZ48qvGSy55qmnptWcvsG/jNud23Lfzc6vse5heRa84678vVF00d0TZrzqdXzr25qH367Mc7Zt54ypYFC+zmy6f9oOeGW2Nk4XxubsvVM66vufDCf6+ectGP2qbOuLJ3/qc+1bvgU3x8uHHatLnx888/d91d907vuu2u6XgvdvqkhTVnnz8F6w3Tpj20YtbcpU3XzKDvXp92d/X/vjD2/wAYiwjEmH0d4AAAAABJRU5ErkJggg==" alt="GeoDom Consulting Logo" class="h-12 w-auto object-contain shrink-0" />
+          <span class="sr-only">GEODOM Consulting – Studio Tecnico &amp; Consulenza</span>
+        </a>
+        <div class="hidden sm:block h-8 w-px bg-slate-200 mx-1"></div>
+        <span class="hidden sm:inline-flex items-center px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-100 text-geodom-navy border border-slate-200">
+          GEODOM Sign
+        </span>
+      </div>
+
+      <!-- Riferimenti Documento e Azioni (visibile solo in Modalità Firma Cliente) -->
+      <div id="header-doc-meta" class="hidden flex flex-wrap items-center justify-between md:justify-end gap-3 text-sm">
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <div>
+            <span class="text-xs text-slate-500 block">Documento</span>
+            <span id="doc-title" class="font-semibold text-geodom-navy truncate max-w-[220px] sm:max-w-xs block">Caricamento...</span>
+          </div>
+          <div>
+            <span class="text-xs text-slate-500 block">Data emissione</span>
+            <span id="doc-date" class="font-medium text-geodom-slate">--/--/----</span>
+          </div>
+          <div>
+            <span class="text-xs text-slate-500 block">Stato</span>
+            <span id="doc-status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-geodom-bronze border border-amber-200">
+              <span class="w-1.5 h-1.5 rounded-full bg-geodom-bronze animate-pulse"></span>
+              In attesa di sottoscrizione
+            </span>
+          </div>
+        </div>
+
+        <button
+          id="btn-download-draft"
+          type="button"
+          disabled
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-geodom-slate hover:bg-slate-50 hover:border-geodom-navy transition disabled:opacity-50 disabled:cursor-not-allowed shadow-xs"
+          title="Scarica una copia della bozza non firmata"
+        >
+          <svg class="w-4 h-4 text-geodom-navy" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          <span>Scarica Bozza</span>
+        </button>
+      </div>
+
+      <!-- Badge Modalità Gestione Studio (visibile solo in Modalità Studio) -->
+      <div id="header-admin-badge" class="hidden flex items-center gap-2">
+        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-sky-50 text-geodom-navy border border-sky-200">
+          <span class="w-2 h-2 rounded-full bg-geodom-tech"></span>
+          Area Gestione Studio · Generatore Link
+        </span>
+      </div>
+    </div>
+
+    <!-- Barra di avanzamento lettura (visibile solo in Modalità Firma Cliente) -->
+    <div id="reading-progress-track" class="hidden w-full h-1 bg-slate-200 overflow-hidden">
+      <div id="reading-progress-bar" class="h-full bg-geodom-tech transition-all duration-300" style="width: 0%"></div>
+    </div>
+  </header>
+
+  <!-- ==================== BANNER STATO / ERRORI ==================== -->
+  <div id="status-banner" class="hidden max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 mt-4">
+    <div id="status-banner-inner" class="rounded-lg px-4 py-3 text-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border">
+      <div class="flex items-center gap-2.5">
+        <span id="status-banner-text"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== CONTENUTO PRINCIPALE ==================== -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col gap-6">
+
+    <!-- ================================================================
+         MODALITÀ 1: GESTIONE STUDIO (senza ?fileId=... oppure con ?admin=1)
+         ================================================================ -->
+    <section id="studio-admin-panel" class="hidden max-w-3xl w-full mx-auto bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8">
+      <div class="border-b border-slate-200 pb-4 mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h1 class="text-xl sm:text-2xl font-bold text-geodom-navy">Gestione Invio Documenti – GEODOM Consulting</h1>
+          <p class="text-xs sm:text-sm text-slate-500 mt-1">
+            Seleziona un PDF dalla cartella Google Drive <strong>Documenti da firmare</strong> e genera il link personalizzato da inviare al cliente.
+          </p>
+        </div>
+        <button
+          id="btn-refresh-docs"
+          type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-geodom-navy hover:bg-slate-50 transition self-start sm:self-auto shrink-0"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+          Aggiorna elenco
+        </button>
+      </div>
+
+      <div class="space-y-5">
+        <!-- Menu a tendina PDF da Google Drive -->
+        <div>
+          <label for="admin-pdf-select" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+            Documento PDF da firmare (Google Drive) <span class="text-red-600">*</span>
+          </label>
+          <select
+            id="admin-pdf-select"
+            class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 bg-white text-geodom-navy font-medium focus:outline-none focus:ring-2 focus:ring-geodom-tech focus:border-geodom-tech transition"
+          >
+            <option value="">Caricamento documenti da Google Drive in corso...</option>
+          </select>
+          <p id="admin-pdf-count" class="text-xs text-slate-500 mt-1.5"></p>
+        </div>
+
+        <!-- Campo a) Nome e Cognome del Cliente -->
+        <div>
+          <label for="admin-client-name" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+            Nome e Cognome del Cliente <span class="text-red-600">*</span>
+          </label>
+          <input
+            id="admin-client-name"
+            type="text"
+            placeholder="Es. Ing. Mario Rossi"
+            class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-geodom-navy font-medium focus:outline-none focus:ring-2 focus:ring-geodom-tech focus:border-geodom-tech transition"
+            required
+          />
+        </div>
+
+        <!-- Campo b) Oggetto / Titolo del Documento -->
+        <div>
+          <label for="admin-doc-title" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+            Oggetto / Titolo del Documento <span class="text-slate-400 font-normal normal-case">(facoltativo: se vuoto usa il nome del file PDF)</span>
+          </label>
+          <input
+            id="admin-doc-title"
+            type="text"
+            placeholder="Es. Preventivo n. 2026/042 – Rilievo Topografico"
+            class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-geodom-slate focus:outline-none focus:ring-2 focus:ring-geodom-tech focus:border-geodom-tech transition"
+          />
+        </div>
+
+        <!-- Pulsante Genera e Copia Link -->
+        <div class="pt-2">
+          <button
+            id="btn-generate-link"
+            type="button"
+            disabled
+            class="w-full inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-xl text-sm font-bold text-white bg-geodom-navy hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-geodom-navy transition disabled:opacity-45 disabled:cursor-not-allowed shadow-md"
+          >
+            <svg class="w-5 h-5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>
+            <span>Genera e Copia Link per il Cliente</span>
+          </button>
+        </div>
+
+        <!-- Risultato Link Generato + WhatsApp + Messaggio Pronto -->
+        <div id="admin-result-box" class="hidden rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 sm:p-5 space-y-4">
+          <div class="flex items-center gap-2 text-emerald-800 font-semibold text-sm">
+            <svg class="w-5 h-5 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            <span id="admin-copy-feedback">Link generato e copiato negli appunti!</span>
+          </div>
+
+          <div>
+            <label for="admin-generated-url" class="block text-xs font-semibold text-slate-600 mb-1">URL diretto per il cliente</label>
+            <input
+              id="admin-generated-url"
+              type="text"
+              readonly
+              class="w-full px-3 py-2 rounded-lg border border-emerald-300 bg-white font-mono text-xs text-geodom-navy select-all"
+            />
+          </div>
+
+          <div class="flex flex-col sm:flex-row gap-2.5">
+            <a
+              id="btn-whatsapp-share"
+              href="#"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-xs sm:text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition shadow-xs"
+            >
+              <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12.031 2c-5.516 0-9.969 4.453-9.969 9.969 0 1.766.469 3.484 1.344 5l-1.406 5.156 5.281-1.375c1.469.797 3.109 1.219 4.75 1.219 5.516 0 9.969-4.453 9.969-9.969S17.547 2 12.031 2zm5.813 14.125c-.25.703-1.438 1.344-2 1.422-.531.078-1.203.109-1.938-.125-.453-.141-1.031-.328-1.766-.656-3.094-1.344-5.109-4.469-5.266-4.672-.156-.203-1.266-1.688-1.266-3.219s.797-2.281 1.078-2.594c.281-.313.609-.391.813-.391.203 0 .406 0 .594.016.188.016.438-.078.688.531.25.609.859 2.094.938 2.25.078.156.125.344.031.547-.094.203-.141.328-.297.5-.156.172-.313.391-.453.516-.156.141-.313.297-.141.594.172.297.766 1.266 1.641 2.047 1.125 1 2.078 1.313 2.375 1.469.297.156.469.125.641-.078.172-.203.75-.875.953-1.172.203-.297.406-.25.672-.156.266.094 1.719.813 2.016.953.297.141.484.219.563.344.078.125.078.734-.172 1.438z"/></svg>
+              Apri su WhatsApp Web
+            </a>
+            <button
+              id="btn-copy-client-message"
+              type="button"
+              class="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold text-geodom-navy bg-white border border-slate-300 hover:bg-slate-50 transition"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+              <span id="copy-msg-label">Copia messaggio pronto per il cliente</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         MODALITÀ 2: FIRMA CLIENTE (visibile SOLO con ?fileId=...)
+         ================================================================ -->
+    <section id="pdf-viewer-section" aria-label="Visualizzatore documento PDF" class="hidden bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+      <div class="bg-slate-50 border-b border-slate-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+        <!-- Navigazione Pagine -->
+        <div class="flex items-center gap-2">
+          <button id="btn-prev-page" type="button" class="p-1.5 rounded-md border border-slate-300 bg-white text-geodom-slate hover:bg-slate-100 disabled:opacity-40" title="Pagina precedente" aria-label="Pagina precedente">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+          </button>
+          <span class="text-xs sm:text-sm font-medium text-geodom-slate px-1">
+            Pagina <span id="page-num" class="font-bold text-geodom-navy">1</span> di <span id="page-count" class="font-bold text-geodom-navy">1</span>
+          </span>
+          <button id="btn-next-page" type="button" class="p-1.5 rounded-md border border-slate-300 bg-white text-geodom-slate hover:bg-slate-100 disabled:opacity-40" title="Pagina successiva" aria-label="Pagina successiva">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+          </button>
+        </div>
+
+        <!-- Indicatore avanzamento lettura testuale -->
+        <div class="hidden md:flex items-center gap-2 text-xs text-slate-500">
+          <span>Avanzamento lettura:</span>
+          <span id="reading-progress-text" class="font-semibold text-geodom-tech">0%</span>
+        </div>
+
+        <!-- Controlli Zoom -->
+        <div class="flex items-center gap-1.5">
+          <button id="btn-zoom-out" type="button" class="p-1.5 rounded-md border border-slate-300 bg-white text-geodom-slate hover:bg-slate-100" title="Riduci zoom" aria-label="Riduci zoom">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4"/></svg>
+          </button>
+          <span id="zoom-level" class="text-xs font-semibold text-geodom-navy w-12 text-center">100%</span>
+          <button id="btn-zoom-in" type="button" class="p-1.5 rounded-md border border-slate-300 bg-white text-geodom-slate hover:bg-slate-100" title="Aumenta zoom" aria-label="Aumenta zoom">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+          </button>
+          <button id="btn-zoom-fit" type="button" class="ml-1 px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-medium text-geodom-slate hover:bg-slate-100">
+            Adatta
+          </button>
+        </div>
+      </div>
+
+      <!-- Contenitore Pagine PDF (Rendering HD) -->
+      <div id="pdf-viewer-container" class="bg-slate-200/80 p-3 sm:p-6 overflow-auto max-h-[65vh] min-h-[380px] flex flex-col items-center gap-5 relative">
+        <div id="pdf-loading" class="flex flex-col items-center justify-center py-20 text-slate-500 gap-3">
+          <div class="w-8 h-8 border-4 border-geodom-navy border-t-transparent rounded-full animate-spin"></div>
+          <p class="text-sm font-medium">Caricamento e verifica del documento PDF in corso...</p>
+        </div>
+        <div id="pdf-pages-wrapper" class="flex flex-col items-center gap-5 w-full"></div>
+      </div>
+    </section>
+
+    <!-- ==================== PANNELLO DI FIRMA ELETTRONICA ==================== -->
+    <section id="signature-panel" aria-label="Pannello di sottoscrizione" class="hidden bg-white rounded-xl border border-slate-200 shadow-sm p-5 sm:p-7">
+      <div class="border-b border-slate-200 pb-4 mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div>
+          <h2 class="text-lg sm:text-xl font-bold text-geodom-navy">Sottoscrizione e Accettazione Documento</h2>
+          <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+            Verifichi i propri dati, apponga la firma elettronica e confermi per generare il documento sigillato con Audit Trail.
+          </p>
+        </div>
+        <span class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200 self-start sm:self-auto">
+          <svg class="w-4 h-4 text-geodom-tech" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+          eIDAS · Reg. (UE) 910/2014 · SHA-256
+        </span>
+      </div>
+
+      <!-- Dati Firmatario -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+        <div>
+          <label for="signer-name" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+            Nome e Cognome del Firmatario <span class="text-red-600">*</span>
+          </label>
+          <input
+            id="signer-name"
+            type="text"
+            placeholder="Es. Ing. Mario Rossi"
+            class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-geodom-navy font-medium focus:outline-none focus:ring-2 focus:ring-geodom-tech focus:border-geodom-tech transition"
+            required
+          />
+        </div>
+        <div>
+          <label for="signer-email" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+            Indirizzo Email per ricevuta copia firmata
+          </label>
+          <input
+            id="signer-email"
+            type="email"
+            placeholder="es. mario.rossi@azienda.it"
+            class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-geodom-slate focus:outline-none focus:ring-2 focus:ring-geodom-tech focus:border-geodom-tech transition"
+          />
+        </div>
+      </div>
+
+      <!-- Tab Selettore Modalità di Firma -->
+      <div class="mb-4">
+        <div class="flex border-b border-slate-200 gap-2" role="tablist" aria-label="Modalità di firma">
+          <button
+            id="tab-btn-draw"
+            type="button"
+            role="tab"
+            aria-selected="true"
+            aria-controls="tab-panel-draw"
+            class="tab-btn active px-4 py-2.5 text-sm font-semibold border-b-2 border-geodom-navy text-geodom-navy flex items-center gap-2 transition"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+            Firma Grafica (Tracciata)
+          </button>
+          <button
+            id="tab-btn-type"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="tab-panel-type"
+            class="tab-btn px-4 py-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-geodom-navy flex items-center gap-2 transition"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+            Firma Tipografica (Digitata)
+          </button>
+        </div>
+      </div>
+
+      <!-- TAB 1: Firma Grafica (Canvas HD) -->
+      <div id="tab-panel-draw" role="tabpanel" aria-labelledby="tab-btn-draw" class="mb-6">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs text-slate-500">Tracci la propria firma all'interno del riquadro utilizzando il mouse, il pennino o il dito.</span>
+          <button
+            id="btn-clear-canvas"
+            type="button"
+            class="inline-flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition"
+          >
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+            Cancella / Ripeti
+          </button>
+        </div>
+        <div class="signature-pad-wrapper relative rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/50 overflow-hidden">
+          <canvas id="signature-canvas" class="w-full h-48 sm:h-52 block cursor-crosshair touch-none"></canvas>
+          <div id="canvas-placeholder" class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-slate-400 select-none">
+            <span class="text-sm font-medium">Firma qui</span>
+            <span class="text-xs mt-1 border-t border-slate-300 w-48 pt-1 text-center">Linea di sottoscrizione</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: Firma Tipografica (Digitata) -->
+      <div id="tab-panel-type" role="tabpanel" aria-labelledby="tab-btn-type" class="hidden mb-6">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
+          <div class="flex flex-col justify-center">
+            <label for="typed-signature-input" class="block text-xs font-semibold text-slate-600 mb-1.5">
+              Testo della Firma Calligrafica
+            </label>
+            <input
+              id="typed-signature-input"
+              type="text"
+              placeholder="Inserisca Nome e Cognome..."
+              class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-geodom-navy font-medium focus:outline-none focus:ring-2 focus:ring-geodom-tech"
+            />
+            <p class="text-xs text-slate-500 mt-2">
+              Il nominativo digitato verrà convertito in un sigillo grafico calligrafico ad alta risoluzione e apposto sul documento.
+            </p>
+          </div>
+          <div class="rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/60 p-4 flex flex-col items-center justify-center min-h-[130px]">
+            <span class="text-[11px] uppercase tracking-wider text-slate-400 mb-1">Anteprima Firma</span>
+            <div id="typed-signature-preview" class="font-signature text-4xl sm:text-5xl text-geodom-navy text-center break-words max-w-full px-2">
+              &nbsp;
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Consenso Obbligatorio -->
+      <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 mb-6">
+        <label class="flex items-start gap-3 cursor-pointer select-none">
+          <input
+            id="consent-checkbox"
+            type="checkbox"
+            class="mt-1 h-4 w-4 rounded border-slate-300 text-geodom-navy focus:ring-geodom-tech shrink-0 cursor-pointer"
+          />
+          <span class="text-xs sm:text-sm text-geodom-slate leading-relaxed">
+            Dichiaro di aver preso visione integrale del presente documento, di approvarne il contenuto e di sottoscriverlo con valore di accettazione.
+          </span>
+        </label>
+      </div>
+
+      <!-- Azione Primaria -->
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <p class="text-xs text-slate-500">
+          Al clic verrà generato il PDF firmato con impronta crittografica SHA-256 e Certificato di Audit Trail.
+        </p>
+        <button
+          id="btn-submit-signature"
+          type="button"
+          disabled
+          class="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-xl text-sm font-bold text-white bg-red-600 hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-600 transition disabled:bg-slate-400 disabled:hover:bg-slate-400 disabled:opacity-70 disabled:cursor-not-allowed shadow-md"
+        >
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          <span>Conferma, Firma e Invia Documento</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== SCHERMATA DI CONFERMA POST-FIRMA ==================== -->
+    <section id="confirmation-panel" class="hidden bg-white rounded-xl border border-emerald-200 shadow-sm p-6 sm:p-8">
+      <div class="flex flex-col items-center text-center max-w-2xl mx-auto">
+        <div class="w-16 h-16 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mb-4">
+          <svg class="w-9 h-9" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+        </div>
+        <h2 class="text-2xl font-bold text-geodom-navy">Documento Firmato e Validato con Successo</h2>
+        <p class="text-sm text-slate-600 mt-2">
+          Il documento è stato sottoscritto elettronicamente e corredato dal Certificato di Tracciamento (Audit Trail) ai sensi del Regolamento (UE) 910/2014 (eIDAS).
+        </p>
+
+        <!-- Riepilogo Crittografico -->
+        <div class="w-full bg-slate-50 border border-slate-200 rounded-xl p-4 mt-6 text-left text-xs space-y-2.5">
+          <div class="flex flex-col sm:flex-row sm:justify-between gap-1">
+            <span class="font-semibold text-slate-500">ID Transazione (UUID v4):</span>
+            <span id="confirm-uuid" class="font-mono font-semibold text-geodom-navy break-all"></span>
+          </div>
+          <div class="flex flex-col sm:flex-row sm:justify-between gap-1">
+            <span class="font-semibold text-slate-500">Data e Ora Firma:</span>
+            <span id="confirm-timestamp" class="font-medium text-geodom-slate"></span>
+          </div>
+          <div class="border-t border-slate-200 pt-2">
+            <span class="font-semibold text-slate-500 block">Hash SHA-256 Originale (Pre-Firma):</span>
+            <span id="confirm-hash-pre" class="font-mono text-[11px] text-slate-700 break-all"></span>
+          </div>
+          <div>
+            <span class="font-semibold text-slate-500 block">Hash SHA-256 Finale (Documento + Audit Trail):</span>
+            <span id="confirm-hash-post" class="font-mono text-[11px] text-emerald-700 font-semibold break-all"></span>
+          </div>
+          <div id="confirm-backend-status" class="border-t border-slate-200 pt-2 text-geodom-tech font-medium"></div>
+        </div>
+
+        <div class="mt-6 flex flex-wrap items-center justify-center gap-3">
+          <button
+            id="btn-download-signed"
+            type="button"
+            class="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-bold text-white bg-geodom-navy hover:bg-slate-800 shadow-md transition"
+          >
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+            Scarica Copia Firmata (PDF)
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== FOOTER ISTITUZIONALE ==================== -->
+  <footer class="bg-white border-t border-slate-200 mt-auto">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      <span>&copy; <span id="current-year"></span> <strong>GEODOM Consulting</strong> – Studio Tecnico &amp; Consulenza · <a href="https://www.geodom.it" target="_blank" rel="noopener noreferrer" class="text-geodom-tech hover:underline">www.geodom.it</a></span>
+      <span>Piattaforma GEODOM Sign · Integrità garantita con impronta SHA-256</span>
+    </div>
+  </footer>
+
+  <!-- Overlay Elaborazione -->
+  <div id="processing-overlay" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 text-center">
+      <div class="w-10 h-10 border-4 border-geodom-navy border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+      <h3 class="text-base font-bold text-geodom-navy">Generazione Documento in Corso</h3>
+      <p id="processing-step-text" class="text-xs text-slate-500 mt-1.5">Calcolo impronta SHA-256 e apposizione firma...</p>
+    </div>
+  </div>
+
+  <!-- ==================== LOGICA APPLICATIVA UNIFICATA ==================== -->
+  <script>
+    (function () {
+      'use strict';
+
+      // ======================================================================
+      // CONFIGURAZIONE
+      // ======================================================================
+      const CONFIG = {
+        BACKEND_URL: 'https://script.google.com/macros/s/AKfycbzeAcQ7YfJkdkiOREEMyHr4FO_dnpnQP2Gp_t0QWBn4UcSs0aLXguLj73OrIbOMadrw/exec',
+        PDFJS_WORKER_SRC: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',
+        SIGNATURE_BOX: {
+          x: null,
+          y: null,
+          width: 185,
+          height: 62,
+          marginRight: 42,
+          marginBottom: 46,
+        },
+      };
+
+      // ======================================================================
+      // STATO APPLICATIVO
+      // ======================================================================
+      const state = {
+        fileId: '',
+        webAppUrl: '',
+        originalFileName: 'Documento_GEODOM_Consulting.pdf',
+        docTitle: 'Documento Professionale',
+        docDate: '',
+        originalPdfBytes: null,
+        signedPdfBytes: null,
+        pdfDocProxy: null,
+        totalPages: 0,
+        currentPage: 1,
+        scale: 1.15,
+        openedAt: new Date(),
+        signedAt: null,
+        activeTab: 'draw',
+        strokes: [],
+        isDrawing: false,
+        lastPoint: null,
+        typedManuallyEdited: false,
+        publicIp: 'Non rilevabile (offline/bloccato)',
+        lastClientMessage: '',
+      };
+
+      // ======================================================================
+      // RIFERIMENTI DOM
+      // ======================================================================
+      const dom = {
+        headerDocMeta: document.getElementById('header-doc-meta'),
+        headerAdminBadge: document.getElementById('header-admin-badge'),
+        readingProgressTrack: document.getElementById('reading-progress-track'),
+        readingProgressBar: document.getElementById('reading-progress-bar'),
+        readingProgressText: document.getElementById('reading-progress-text'),
+
+        docTitle: document.getElementById('doc-title'),
+        docDate: document.getElementById('doc-date'),
+        docStatusBadge: document.getElementById('doc-status-badge'),
+        btnDownloadDraft: document.getElementById('btn-download-draft'),
+
+        statusBanner: document.getElementById('status-banner'),
+        statusBannerInner: document.getElementById('status-banner-inner'),
+        statusBannerText: document.getElementById('status-banner-text'),
+
+        // Pannello Gestione Studio
+        studioAdminPanel: document.getElementById('studio-admin-panel'),
+        btnRefreshDocs: document.getElementById('btn-refresh-docs'),
+        adminPdfSelect: document.getElementById('admin-pdf-select'),
+        adminPdfCount: document.getElementById('admin-pdf-count'),
+        adminClientName: document.getElementById('admin-client-name'),
+        adminDocTitle: document.getElementById('admin-doc-title'),
+        btnGenerateLink: document.getElementById('btn-generate-link'),
+        adminResultBox: document.getElementById('admin-result-box'),
+        adminCopyFeedback: document.getElementById('admin-copy-feedback'),
+        adminGeneratedUrl: document.getElementById('admin-generated-url'),
+        btnWhatsappShare: document.getElementById('btn-whatsapp-share'),
+        btnCopyClientMessage: document.getElementById('btn-copy-client-message'),
+        copyMsgLabel: document.getElementById('copy-msg-label'),
+
+        // Visualizzatore & Firma Cliente
+        pdfViewerSection: document.getElementById('pdf-viewer-section'),
+        pdfViewerContainer: document.getElementById('pdf-viewer-container'),
+        pdfLoading: document.getElementById('pdf-loading'),
+        pdfPagesWrapper: document.getElementById('pdf-pages-wrapper'),
+        pageNum: document.getElementById('page-num'),
+        pageCount: document.getElementById('page-count'),
+        btnPrevPage: document.getElementById('btn-prev-page'),
+        btnNextPage: document.getElementById('btn-next-page'),
+        btnZoomOut: document.getElementById('btn-zoom-out'),
+        btnZoomIn: document.getElementById('btn-zoom-in'),
+        btnZoomFit: document.getElementById('btn-zoom-fit'),
+        zoomLevel: document.getElementById('zoom-level'),
+
+        signaturePanel: document.getElementById('signature-panel'),
+        signerName: document.getElementById('signer-name'),
+        signerEmail: document.getElementById('signer-email'),
+        tabBtnDraw: document.getElementById('tab-btn-draw'),
+        tabBtnType: document.getElementById('tab-btn-type'),
+        tabPanelDraw: document.getElementById('tab-panel-draw'),
+        tabPanelType: document.getElementById('tab-panel-type'),
+
+        canvas: document.getElementById('signature-canvas'),
+        canvasPlaceholder: document.getElementById('canvas-placeholder'),
+        btnClearCanvas: document.getElementById('btn-clear-canvas'),
+
+        typedInput: document.getElementById('typed-signature-input'),
+        typedPreview: document.getElementById('typed-signature-preview'),
+
+        consentCheckbox: document.getElementById('consent-checkbox'),
+        btnSubmitSignature: document.getElementById('btn-submit-signature'),
+
+        confirmationPanel: document.getElementById('confirmation-panel'),
+        confirmUuid: document.getElementById('confirm-uuid'),
+        confirmTimestamp: document.getElementById('confirm-timestamp'),
+        confirmHashPre: document.getElementById('confirm-hash-pre'),
+        confirmHashPost: document.getElementById('confirm-hash-post'),
+        confirmBackendStatus: document.getElementById('confirm-backend-status'),
+        btnDownloadSigned: document.getElementById('btn-download-signed'),
+
+        processingOverlay: document.getElementById('processing-overlay'),
+        processingStepText: document.getElementById('processing-step-text'),
+        currentYear: document.getElementById('current-year'),
+      };
+
+      // ======================================================================
+      // BRIDGE PROMISE PER google.script.run
+      // ======================================================================
+      function isGasEnvironment() {
+        return typeof google !== 'undefined' && google.script && google.script.run;
+      }
+
+      async function runGas(functionName, ...args) {
+        if (isGasEnvironment()) {
+          return new Promise((resolve, reject) => {
+            google.script.run
+              .withSuccessHandler(resolve)
+              .withFailureHandler((err) => reject(new Error(err && err.message ? err.message : String(err))))
+              [functionName](...args);
+          });
+        }
+
+        // Modalità Netlify / Hosting Statico -> chiama l'API Google Apps Script via fetch()
+        if (functionName === 'getPendingDocuments') {
+          const r = await fetch(CONFIG.BACKEND_URL + '?action=listPending');
+          return await r.json();
+        }
+        if (functionName === 'getDocumentByFileId') {
+          const r = await fetch(CONFIG.BACKEND_URL + '?action=getDocument&fileId=' + encodeURIComponent(args[0] || ''));
+          return await r.json();
+        }
+        if (functionName === 'submitSignedPdf') {
+          const payload = Object.assign({ action: 'submitSignedPdf' }, args[0] || {});
+          const r = await fetch(CONFIG.BACKEND_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(payload),
+          });
+          return await r.json();
+        }
+        throw new Error('Funzione backend non supportata: ' + functionName);
+      }
+
+      function resolveUrlParams() {
+        return new Promise((resolve) => {
+          const urlParams = new URLSearchParams(window.location.search);
+          const fallback = {
+            fileId: urlParams.get('fileId') || '',
+            admin: urlParams.get('admin') || '',
+            cliente: urlParams.get('cliente') || urlParams.get('name') || '',
+            titolo: urlParams.get('titolo') || urlParams.get('doc') || urlParams.get('title') || '',
+            email: urlParams.get('email') || '',
+            date: urlParams.get('date') || '',
+          };
+
+          if (typeof google !== 'undefined' && google.script && google.script.url && google.script.url.getLocation) {
+            try {
+              google.script.url.getLocation((loc) => {
+                const p = (loc && loc.parameter) ? loc.parameter : {};
+                resolve({
+                  fileId: p.fileId || fallback.fileId,
+                  admin: p.admin || fallback.admin,
+                  cliente: p.cliente || p.name || fallback.cliente,
+                  titolo: p.titolo || p.doc || p.title || fallback.titolo,
+                  email: p.email || fallback.email,
+                  date: p.date || fallback.date,
+                });
+              });
+              return;
+            } catch (_) {}
+          }
+          resolve(fallback);
+        });
+      }
+
+      // ======================================================================
+      // INIZIALIZZAZIONE (compatibile con caricamento dinamico HtmlService)
+      // ======================================================================
+      async function bootstrapApp() {
+        dom.currentYear.textContent = new Date().getFullYear();
+
+        if (window.pdfjsLib) {
+          window.pdfjsLib.GlobalWorkerOptions.workerSrc = CONFIG.PDFJS_WORKER_SRC;
+        }
+
+        const params = await resolveUrlParams();
+        state.webAppUrl = window.location.href.split('?')[0];
+
+        const isClientSignMode = Boolean(params.fileId) && params.admin !== '1';
+
+        if (isClientSignMode) {
+          // Modalità Firma Cliente: nasconde per sempre la vista studio
+          initClientSignMode(params);
+        } else {
+          // Modalità Gestione Studio (pagina principale senza password)
+          initStudioAdminMode();
+        }
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', bootstrapApp);
+      } else {
+        bootstrapApp();
+      }
+
+      // ======================================================================
+      // MODALITÀ 1: GESTIONE STUDIO
+      // ======================================================================
+      async function initStudioAdminMode() {
+        dom.headerAdminBadge.classList.remove('hidden');
+        dom.studioAdminPanel.classList.remove('hidden');
+
+        dom.btnRefreshDocs.addEventListener('click', loadPendingDocumentsList);
+        dom.adminPdfSelect.addEventListener('change', validateAdminForm);
+        dom.adminClientName.addEventListener('input', validateAdminForm);
+        dom.btnGenerateLink.addEventListener('click', handleGenerateClientLink);
+        dom.btnCopyClientMessage.addEventListener('click', handleCopyClientMessage);
+
+        await loadPendingDocumentsList();
+      }
+
+      async function loadPendingDocumentsList() {
+        dom.adminPdfSelect.innerHTML = '<option value="">Caricamento documenti da Google Drive in corso...</option>';
+        dom.adminPdfSelect.disabled = true;
+        dom.btnGenerateLink.disabled = true;
+        dom.adminPdfCount.textContent = '';
+
+        try {
+          const resp = await runGas('getPendingDocuments');
+          if (!resp || !resp.success) {
+            throw new Error((resp && resp.error) || 'Impossibile leggere la cartella Google Drive.');
+          }
+
+          if (isGasEnvironment() && resp.webAppUrl) {
+            state.webAppUrl = resp.webAppUrl;
+          }
+
+          const docs = resp.documents || [];
+          dom.adminPdfSelect.innerHTML = '';
+
+          if (docs.length === 0) {
+            const opt = document.createElement('option');
+            opt.value = '';
+            opt.textContent = 'Nessun file PDF presente nella cartella "Documenti da firmare"';
+            dom.adminPdfSelect.appendChild(opt);
+            dom.adminPdfCount.textContent = '0 documenti trovati.';
+            return;
+          }
+
+          const placeholder = document.createElement('option');
+          placeholder.value = '';
+          placeholder.textContent = '-- Seleziona un documento PDF --';
+          dom.adminPdfSelect.appendChild(placeholder);
+
+          docs.forEach((doc) => {
+            const opt = document.createElement('option');
+            opt.value = doc.id;
+            opt.dataset.filename = doc.name;
+            opt.textContent = doc.name + ' (caricato il ' + doc.createdAt + ')';
+            dom.adminPdfSelect.appendChild(opt);
+          });
+
+          dom.adminPdfSelect.disabled = false;
+          dom.adminPdfCount.textContent = docs.length + ' document' + (docs.length === 1 ? 'o' : 'i') + ' PDF disponibil' + (docs.length === 1 ? 'e' : 'i') + " per l'invio.";
+          hideBanner();
+        } catch (err) {
+          dom.adminPdfSelect.innerHTML = '<option value="">Errore di caricamento elenco</option>';
+          showBanner('error', err.message);
+        }
+
+        validateAdminForm();
+      }
+
+      function validateAdminForm() {
+        const hasFile = Boolean(dom.adminPdfSelect.value);
+        const hasClient = dom.adminClientName.value.trim().length >= 2;
+        dom.btnGenerateLink.disabled = !(hasFile && hasClient);
+      }
+
+      async function handleGenerateClientLink() {
+        const selectedOption = dom.adminPdfSelect.options[dom.adminPdfSelect.selectedIndex];
+        const fileId = dom.adminPdfSelect.value;
+        const rawFileName = (selectedOption && selectedOption.dataset.filename) || 'Documento.pdf';
+        const clientName = dom.adminClientName.value.trim();
+        const customTitle = dom.adminDocTitle.value.trim();
+        const finalTitle = customTitle || rawFileName.replace(/\.pdf$/i, '');
+
+        if (!fileId || !clientName) return;
+
+        const baseUrl = state.webAppUrl || window.location.href.split('?')[0];
+        const finalUrl =
+          baseUrl + '?fileId=' + encodeURIComponent(fileId) +
+          '&cliente=' + encodeURIComponent(clientName) +
+          '&titolo=' + encodeURIComponent(finalTitle);
+
+        dom.adminGeneratedUrl.value = finalUrl;
+
+        const readyMessage =
+          'Gentile ' + clientName + ',\n' +
+          'Le trasmettiamo il link sicuro per visionare e sottoscrivere elettronicamente il documento "' + finalTitle + '" di GEODOM Consulting:\n\n' +
+          finalUrl + '\n\n' +
+          'Cordiali saluti,\nGEODOM Consulting – Studio Tecnico & Consulenza';
+
+        state.lastClientMessage = readyMessage;
+        dom.btnWhatsappShare.href = 'https://wa.me/?text=' + encodeURIComponent(readyMessage);
+
+        const copied = await copyToClipboard(finalUrl);
+        dom.adminCopyFeedback.textContent = copied
+          ? 'Link generato e copiato negli appunti!'
+          : "Link generato! Seleziona e copia l'URL qui sotto.";
+
+        dom.copyMsgLabel.textContent = 'Copia messaggio pronto per il cliente';
+        dom.adminResultBox.classList.remove('hidden');
+      }
+
+      async function handleCopyClientMessage() {
+        if (!state.lastClientMessage) return;
+        const copied = await copyToClipboard(state.lastClientMessage);
+        dom.copyMsgLabel.textContent = copied
+          ? 'Messaggio copiato negli appunti!'
+          : 'Copia manuale richiesta';
+      }
+
+      async function copyToClipboard(text) {
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(text);
+            return true;
+          }
+        } catch (_) {}
+
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          const ok = document.execCommand('copy');
+          ta.remove();
+          return ok;
+        } catch (_) {
+          return false;
+        }
+      }
+
+      // ======================================================================
+      // MODALITÀ 2: FIRMA CLIENTE
+      // ======================================================================
+      async function initClientSignMode(params) {
+        state.fileId = params.fileId;
+
+        dom.headerDocMeta.classList.remove('hidden');
+        dom.readingProgressTrack.classList.remove('hidden');
+        dom.pdfViewerSection.classList.remove('hidden');
+        dom.signaturePanel.classList.remove('hidden');
+
+        initClientEventListeners();
+        initSignatureCanvas();
+        detectPublicIpJsonp();
+
+        if (params.cliente) {
+          dom.signerName.value = params.cliente;
+          syncTypedSignature(params.cliente);
+        }
+        if (params.email) {
+          dom.signerEmail.value = params.email;
+        }
+
+        try {
+          const data = await runGas('getDocumentByFileId', state.fileId);
+          if (!data || !data.success) {
+            throw new Error((data && data.error) || 'Documento non trovato o non accessibile.');
+          }
+
+          state.originalFileName = data.fileName || 'Documento.pdf';
+          state.docTitle = params.titolo || data.docTitle || state.originalFileName.replace(/\.pdf$/i, '');
+          state.docDate = params.date || data.docDate || formatItalianDate(new Date());
+
+          const bytes = base64ToUint8Array(data.pdfBase64);
+          await mountPdfDocument(bytes);
+        } catch (err) {
+          dom.pdfLoading.classList.add('hidden');
+          showBanner('error', 'Impossibile caricare il documento: ' + err.message);
+          disableSigningForm();
+        }
+      }
+
+      async function mountPdfDocument(pdfBytes) {
+        state.originalPdfBytes = pdfBytes;
+        dom.docTitle.textContent = state.docTitle;
+        dom.docDate.textContent = state.docDate;
+        dom.btnDownloadDraft.disabled = false;
+
+        const loadingTask = window.pdfjsLib.getDocument({
+          data: pdfBytes.slice(),
+          disableWorker: isGasEnvironment(),
+        });
+        state.pdfDocProxy = await loadingTask.promise;
+        state.totalPages = state.pdfDocProxy.numPages;
+
+        dom.pageCount.textContent = state.totalPages;
+        dom.pdfLoading.classList.add('hidden');
+
+        await renderAllPages();
+        updateReadingProgress();
+        validateSubmitState();
+      }
+
+      // ======================================================================
+      // RENDERING AD ALTA DEFINIZIONE CON PDF.JS
+      // ======================================================================
+      async function renderAllPages() {
+        if (!state.pdfDocProxy) return;
+
+        dom.pdfPagesWrapper.innerHTML = '';
+        const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1.5), 2.5);
+
+        for (let pageNum = 1; pageNum <= state.totalPages; pageNum++) {
+          const page = await state.pdfDocProxy.getPage(pageNum);
+          const viewport = page.getViewport({ scale: state.scale });
+
+          const card = document.createElement('div');
+          card.className = 'pdf-page-card';
+          card.dataset.pageNumber = pageNum;
+          card.style.width = Math.floor(viewport.width) + 'px';
+
+          const canvas = document.createElement('canvas');
+          const ctx = canvas.getContext('2d', { alpha: false });
+          canvas.width = Math.floor(viewport.width * dpr);
+          canvas.height = Math.floor(viewport.height * dpr);
+          canvas.style.width = Math.floor(viewport.width) + 'px';
+          canvas.style.height = Math.floor(viewport.height) + 'px';
+
+          const badge = document.createElement('span');
+          badge.className = 'pdf-page-badge';
+          badge.textContent = pageNum + ' / ' + state.totalPages;
+
+          card.appendChild(canvas);
+          card.appendChild(badge);
+          dom.pdfPagesWrapper.appendChild(card);
+
+          await page.render({
+            canvasContext: ctx,
+            viewport,
+            transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null,
+          }).promise;
+        }
+
+        dom.zoomLevel.textContent = Math.round(state.scale * 100) + '%';
+        updatePageNavButtons();
+      }
+
+      function scrollToPage(pageNumber) {
+        const target = dom.pdfPagesWrapper.querySelector('[data-page-number="' + pageNumber + '"]');
+        if (target) {
+          target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          state.currentPage = pageNumber;
+          dom.pageNum.textContent = pageNumber;
+          updatePageNavButtons();
+        }
+      }
+
+      function updatePageNavButtons() {
+        dom.btnPrevPage.disabled = state.currentPage <= 1;
+        dom.btnNextPage.disabled = state.currentPage >= state.totalPages;
+      }
+
+      function updateReadingProgress() {
+        const container = dom.pdfViewerContainer;
+        const maxScroll = container.scrollHeight - container.clientHeight;
+        let pct = 100;
+        if (maxScroll > 10) {
+          pct = Math.min(100, Math.max(0, Math.round((container.scrollTop / maxScroll) * 100)));
+        }
+
+        dom.readingProgressBar.style.width = pct + '%';
+        dom.readingProgressText.textContent = pct + '%';
+
+        const cards = dom.pdfPagesWrapper.querySelectorAll('.pdf-page-card');
+        const containerTop = container.getBoundingClientRect().top;
+        let closestPage = 1;
+        let minDistance = Infinity;
+
+        cards.forEach((card) => {
+          const rect = card.getBoundingClientRect();
+          const dist = Math.abs(rect.top - containerTop - 20);
+          if (dist < minDistance) {
+            minDistance = dist;
+            closestPage = Number(card.dataset.pageNumber);
+          }
+        });
+
+        state.currentPage = closestPage;
+        dom.pageNum.textContent = closestPage;
+        updatePageNavButtons();
+      }
+
+      // ======================================================================
+      // CANVAS FIRMA HD CON SIMULAZIONE PRESSIONE & VELOCITÀ
+      // ======================================================================
+      function initSignatureCanvas() {
+        const canvas = dom.canvas;
+        const ctx = canvas.getContext('2d');
+
+        const resizeCanvas = () => {
+          const rect = canvas.getBoundingClientRect();
+          if (rect.width === 0 || rect.height === 0) return;
+
+          const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+          canvas.width = Math.floor(rect.width * dpr);
+          canvas.height = Math.floor(rect.height * dpr);
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+          redrawStoredStrokes();
+        };
+
+        const resizeObserver = new ResizeObserver(() => resizeCanvas());
+        resizeObserver.observe(canvas);
+        resizeCanvas();
+
+        const getPointerPos = (e) => {
+          const rect = canvas.getBoundingClientRect();
+          return {
+            x: e.clientX - rect.left,
+            y: e.clientY - rect.top,
+            t: performance.now(),
+            pressure: typeof e.pressure === 'number' && e.pressure > 0 ? e.pressure : 0.5,
+          };
+        };
+
+        canvas.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0 && e.pointerType === 'mouse') return;
+          canvas.setPointerCapture(e.pointerId);
+          state.isDrawing = true;
+          canvas.parentElement.classList.add('is-drawing');
+          dom.canvasPlaceholder.classList.add('hidden');
+
+          const pos = getPointerPos(e);
+          const initialWidth = 2.4;
+          const point = { x: pos.x, y: pos.y, t: pos.t, w: initialWidth };
+          state.strokes.push([point]);
+          state.lastPoint = point;
+
+          ctx.fillStyle = '#0F2942';
+          ctx.beginPath();
+          ctx.arc(point.x, point.y, initialWidth / 2, 0, Math.PI * 2);
+          ctx.fill();
+
+          validateSubmitState();
+        });
+
+        canvas.addEventListener('pointermove', (e) => {
+          if (!state.isDrawing || !state.lastPoint) return;
+
+          const pos = getPointerPos(e);
+          const dx = pos.x - state.lastPoint.x;
+          const dy = pos.y - state.lastPoint.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist < 1.2) return;
+
+          const dt = Math.max(pos.t - state.lastPoint.t, 1);
+          const velocity = dist / dt;
+
+          const minW = 1.3;
+          const maxW = 3.6;
+          const velocityFactor = Math.max(0, Math.min(1, 1 - velocity / 2.2));
+          let targetW = minW + (maxW - minW) * velocityFactor;
+          if (pos.pressure !== 0.5) {
+            targetW = targetW * 0.65 + (minW + (maxW - minW) * pos.pressure) * 0.35;
+          }
+          const smoothW = state.lastPoint.w * 0.6 + targetW * 0.4;
+
+          const currentStroke = state.strokes[state.strokes.length - 1];
+          const newPoint = { x: pos.x, y: pos.y, t: pos.t, w: smoothW };
+          currentStroke.push(newPoint);
+
+          const midX = (state.lastPoint.x + newPoint.x) / 2;
+          const midY = (state.lastPoint.y + newPoint.y) / 2;
+
+          ctx.strokeStyle = '#0F2942';
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.lineWidth = smoothW;
+          ctx.beginPath();
+          ctx.moveTo(state.lastPoint.x, state.lastPoint.y);
+          ctx.quadraticCurveTo(state.lastPoint.x, state.lastPoint.y, midX, midY);
+          ctx.lineTo(newPoint.x, newPoint.y);
+          ctx.stroke();
+
+          state.lastPoint = newPoint;
+        });
+
+        const endStroke = () => {
+          if (!state.isDrawing) return;
+          state.isDrawing = false;
+          state.lastPoint = null;
+          canvas.parentElement.classList.remove('is-drawing');
+          validateSubmitState();
+        };
+
+        canvas.addEventListener('pointerup', endStroke);
+        canvas.addEventListener('pointercancel', endStroke);
+      }
+
+      function redrawStoredStrokes() {
+        const canvas = dom.canvas;
+        const ctx = canvas.getContext('2d');
+        const rect = canvas.getBoundingClientRect();
+        ctx.clearRect(0, 0, rect.width, rect.height);
+
+        if (state.strokes.length === 0) {
+          dom.canvasPlaceholder.classList.remove('hidden');
+          return;
+        }
+
+        dom.canvasPlaceholder.classList.add('hidden');
+        ctx.strokeStyle = '#0F2942';
+        ctx.fillStyle = '#0F2942';
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        for (const stroke of state.strokes) {
+          if (stroke.length === 1) {
+            ctx.beginPath();
+            ctx.arc(stroke[0].x, stroke[0].y, stroke[0].w / 2, 0, Math.PI * 2);
+            ctx.fill();
+            continue;
+          }
+          for (let i = 1; i < stroke.length; i++) {
+            const p0 = stroke[i - 1];
+            const p1 = stroke[i];
+            ctx.lineWidth = p1.w;
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y);
+            ctx.lineTo(p1.x, p1.y);
+            ctx.stroke();
+          }
+        }
+      }
+
+      function clearSignatureCanvas() {
+        state.strokes = [];
+        redrawStoredStrokes();
+        validateSubmitState();
+      }
+
+      async function exportSignaturePngBytes() {
+        if (state.activeTab === 'draw') {
+          const srcCanvas = dom.canvas;
+          const w = srcCanvas.width;
+          const h = srcCanvas.height;
+          const srcCtx = srcCanvas.getContext('2d');
+          const imgData = srcCtx.getImageData(0, 0, w, h).data;
+
+          let minX = w, minY = h, maxX = 0, maxY = 0;
+          for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+              const alpha = imgData[(y * w + x) * 4 + 3];
+              if (alpha > 10) {
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+              }
+            }
+          }
+
+          const pad = 16;
+          minX = Math.max(0, minX - pad);
+          minY = Math.max(0, minY - pad);
+          maxX = Math.min(w, maxX + pad);
+          maxY = Math.min(h, maxY + pad);
+
+          const cropW = Math.max(maxX - minX, 40);
+          const cropH = Math.max(maxY - minY, 20);
+
+          const outCanvas = document.createElement('canvas');
+          outCanvas.width = cropW;
+          outCanvas.height = cropH;
+          const outCtx = outCanvas.getContext('2d');
+          outCtx.drawImage(srcCanvas, minX, minY, cropW, cropH, 0, 0, cropW, cropH);
+
+          const blob = await new Promise((resolve) => outCanvas.toBlob(resolve, 'image/png'));
+          return new Uint8Array(await blob.arrayBuffer());
+        }
+
+        const text = dom.typedInput.value.trim();
+        const outCanvas = document.createElement('canvas');
+        outCanvas.width = 900;
+        outCanvas.height = 240;
+        const ctx = outCanvas.getContext('2d');
+
+        await document.fonts.ready;
+        let fontSize = 110;
+        ctx.font = fontSize + 'px "Great Vibes", cursive';
+        while (ctx.measureText(text).width > 820 && fontSize > 42) {
+          fontSize -= 6;
+          ctx.font = fontSize + 'px "Great Vibes", cursive';
+        }
+
+        ctx.fillStyle = '#0F2942';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, outCanvas.width / 2, outCanvas.height / 2);
+
+        const blob = await new Promise((resolve) => outCanvas.toBlob(resolve, 'image/png'));
+        return new Uint8Array(await blob.arrayBuffer());
+      }
+
+      // ======================================================================
+      // MOTORE PDF, SHA-256 & CERTIFICATO DI AUDIT TRAIL
+      // ======================================================================
+      async function handleConfirmAndSign() {
+        if (dom.btnSubmitSignature.disabled) return;
+
+        const signerName = dom.signerName.value.trim();
+        const signerEmail = dom.signerEmail.value.trim();
+        state.signedAt = new Date();
+
+        showProcessing('1/4 · Calcolo impronta crittografica SHA-256 originale...');
+
+        try {
+          const hashPre = await computeSha256Hex(state.originalPdfBytes);
+
+          showProcessing("2/4 · Apposizione sigillo grafico di firma sull'ultima pagina...");
+          const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
+          const pdfDoc = await PDFDocument.load(state.originalPdfBytes);
+
+          const sigPngBytes = await exportSignaturePngBytes();
+          const sigImage = await pdfDoc.embedPng(sigPngBytes);
+
+          const pages = pdfDoc.getPages();
+          const lastPage = pages[pages.length - 1];
+          const { width: pageW } = lastPage.getSize();
+
+          const box = CONFIG.SIGNATURE_BOX;
+          const targetX = box.x !== null ? box.x : pageW - box.width - box.marginRight;
+          const targetY = box.y !== null ? box.y : box.marginBottom;
+
+          const imgDims = sigImage.scaleToFit(box.width - 12, box.height - 10);
+          const imgX = targetX + (box.width - imgDims.width) / 2;
+          const imgY = targetY + 18 + (box.height - 18 - imgDims.height) / 2;
+
+          lastPage.drawRectangle({
+            x: targetX,
+            y: targetY,
+            width: box.width,
+            height: box.height + 16,
+            borderColor: rgb(0.78, 0.82, 0.88),
+            borderWidth: 0.75,
+          });
+
+          lastPage.drawImage(sigImage, {
+            x: imgX,
+            y: imgY,
+            width: imgDims.width,
+            height: imgDims.height,
+          });
+
+          const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
+          const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+
+          const captionLine1 = sanitizePdfText('Firmato elettronicamente da ' + signerName);
+          const captionLine2 = sanitizePdfText('il ' + formatItalianDateTime(state.signedAt));
+
+          lastPage.drawText(captionLine1, {
+            x: targetX + 6,
+            y: targetY + 11,
+            size: 6.5,
+            font: fontBold,
+            color: rgb(0.06, 0.16, 0.26),
+          });
+          lastPage.drawText(captionLine2, {
+            x: targetX + 6,
+            y: targetY + 3.5,
+            size: 6.5,
+            font: fontRegular,
+            color: rgb(0.3, 0.35, 0.42),
+          });
+
+          showProcessing('3/4 · Generazione Certificato di Tracciamento (Audit Trail)...');
+          const txUuid = generateUuidV4();
+          const auditMetadata = buildAuditMetadata(txUuid, hashPre, signerName, signerEmail);
+          await appendAuditTrailPage(pdfDoc, auditMetadata, fontRegular, fontBold);
+
+          showProcessing('4/4 · Sigillatura finale SHA-256 e salvataggio su Google Drive...');
+          const finalPdfBytes = await pdfDoc.save();
+          state.signedPdfBytes = finalPdfBytes;
+          const hashPost = await computeSha256Hex(finalPdfBytes);
+
+          const resp = await runGas('submitSignedPdf', {
+            fileId: state.fileId,
+            signerName,
+            signerEmail,
+            originalFileName: state.originalFileName,
+            txUuid,
+            hashPre,
+            hashPost,
+            auditMetadata,
+            signedPdfBase64: uint8ArrayToBase64(finalPdfBytes),
+          });
+
+          if (!resp || !resp.success) {
+            throw new Error((resp && resp.error) || 'Errore durante il salvataggio su Google Drive.');
+          }
+
+          showConfirmationScreen({
+            txUuid,
+            signedAt: state.signedAt,
+            hashPre,
+            hashPost,
+            backendMessage: 'Documento archiviato su Google Drive (' + resp.savedFileName + ') e notifiche inviate.',
+          });
+        } catch (err) {
+          console.error('Errore durante la firma PDF:', err);
+          showBanner('error', 'Errore durante la generazione del documento firmato: ' + err.message);
+        } finally {
+          hideProcessing();
+        }
+      }
+
+      function buildAuditMetadata(txUuid, hashPre, signerName, signerEmail) {
+        const ua = navigator.userAgent;
+        const deviceSummary = parseUserAgentSummary(ua);
+        const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Rome';
+        const screenRes = window.screen.width + 'x' + window.screen.height + ' (DPR ' + (window.devicePixelRatio || 1) + ')';
+
+        let signatureMethodDesc = '';
+        if (state.activeTab === 'draw') {
+          const totalPoints = state.strokes.reduce((acc, s) => acc + s.length, 0);
+          signatureMethodDesc = 'Firma Grafica Tracciata su Canvas HD (' + state.strokes.length + ' tratti, ' + totalPoints + ' punti vettoriali)';
+        } else {
+          signatureMethodDesc = 'Firma Tipografica Digitata ("' + dom.typedInput.value.trim() + '")';
+        }
+
+        return {
+          txUuid,
+          originalFileName: state.originalFileName,
+          hashPre,
+          signerName,
+          signerEmail: signerEmail || 'Non fornito',
+          signatureMethod: signatureMethodDesc,
+          openedIso: state.openedAt.toISOString(),
+          openedLocal: formatItalianDateTime(state.openedAt, true),
+          signedIso: state.signedAt.toISOString(),
+          signedLocal: formatItalianDateTime(state.signedAt, true),
+          publicIp: state.publicIp,
+          userAgent: ua,
+          deviceSummary,
+          screenResolution: screenRes,
+          timeZone,
+        };
+      }
+
+      async function appendAuditTrailPage(pdfDoc, meta, fontRegular, fontBold) {
+        const { rgb } = window.PDFLib;
+        const page = pdfDoc.addPage([595.28, 841.89]);
+        const { width, height } = page.getSize();
+
+        const navy = rgb(0.059, 0.161, 0.259);
+        const slate = rgb(0.118, 0.161, 0.231);
+        const bronze = rgb(0.706, 0.325, 0.035);
+        const muted = rgb(0.39, 0.45, 0.55);
+        const borderCol = rgb(0.82, 0.85, 0.9);
+        const rowAlt = rgb(0.965, 0.975, 0.99);
+
+        page.drawRectangle({ x: 0, y: height - 92, width, height: 92, color: navy });
+        page.drawRectangle({ x: 0, y: height - 96, width, height: 4, color: bronze });
+
+        page.drawText('GEODOM Consulting - Studio Tecnico & Consulenza', {
+          x: 40,
+          y: height - 34,
+          size: 10,
+          font: fontBold,
+          color: rgb(0.85, 0.89, 0.94),
+        });
+        page.drawText('CERTIFICATO DI TRACCIAMENTO E VALIDAZIONE ELETTRONICA (AUDIT TRAIL)', {
+          x: 40,
+          y: height - 56,
+          size: 12.5,
+          font: fontBold,
+          color: rgb(1, 1, 1),
+        });
+        page.drawText('GEODOM Sign - Attestazione di Integrita Documentale e Sottoscrizione Remota', {
+          x: 40,
+          y: height - 74,
+          size: 9,
+          font: fontRegular,
+          color: rgb(0.76, 0.83, 0.9),
+        });
+
+        const rows = [
+          ['ID Univoco Transazione (UUID v4)', meta.txUuid],
+          ['Nome File Originale', meta.originalFileName],
+          ['Impronta Hash SHA-256 (Pre-Firma)', meta.hashPre],
+          ['Firmatario (Nome e Cognome)', meta.signerName],
+          ['Indirizzo Email Firmatario', meta.signerEmail],
+          ['Modalita di Sottoscrizione', meta.signatureMethod],
+          ['Apertura Documento (ISO 8601)', meta.openedIso],
+          ['Apertura Documento (Ora Locale IT)', meta.openedLocal],
+          ['Apposizione Firma (ISO 8601)', meta.signedIso],
+          ['Apposizione Firma (Ora Locale IT)', meta.signedLocal],
+          ['Indirizzo IP Pubblico', meta.publicIp],
+          ['Dispositivo / Sistema / Browser', meta.deviceSummary],
+          ['User-Agent Completo', meta.userAgent],
+          ['Risoluzione Schermo & Fuso Orario', meta.screenResolution + ' | ' + meta.timeZone],
+        ];
+
+        const marginX = 40;
+        const tableW = width - marginX * 2;
+        const labelColW = 195;
+        const valueColW = tableW - labelColW;
+        let cursorY = height - 122;
+
+        for (let i = 0; i < rows.length; i++) {
+          const [label, rawValue] = rows[i];
+          const valueLines = wrapText(sanitizePdfText(rawValue), fontRegular, 8.5, valueColW - 18);
+          const rowHeight = Math.max(24, valueLines.length * 11.5 + 12);
+
+          if (i % 2 === 1) {
+            page.drawRectangle({
+              x: marginX,
+              y: cursorY - rowHeight,
+              width: tableW,
+              height: rowHeight,
+              color: rowAlt,
+            });
+          }
+
+          page.drawRectangle({
+            x: marginX,
+            y: cursorY - rowHeight,
+            width: tableW,
+            height: rowHeight,
+            borderColor: borderCol,
+            borderWidth: 0.6,
+          });
+
+          page.drawLine({
+            start: { x: marginX + labelColW, y: cursorY },
+            end: { x: marginX + labelColW, y: cursorY - rowHeight },
+            thickness: 0.6,
+            color: borderCol,
+          });
+
+          page.drawText(sanitizePdfText(label), {
+            x: marginX + 8,
+            y: cursorY - 15,
+            size: 8.5,
+            font: fontBold,
+            color: navy,
+          });
+
+          valueLines.forEach((line, idx) => {
+            page.drawText(line, {
+              x: marginX + labelColW + 9,
+              y: cursorY - 15 - idx * 11.5,
+              size: 8.5,
+              font: fontRegular,
+              color: slate,
+            });
+          });
+
+          cursorY -= rowHeight;
+        }
+
+        cursorY -= 18;
+        const legalTitle = 'DICHIARAZIONE DI INTEGRITA E VALIDITA LEGALE';
+        const legalText =
+          'Il presente documento e stato sottoscritto e generato tramite piattaforma proprietaria GEODOM Consulting ' +
+          '(www.geodom.it) ai sensi del Regolamento (UE) n. 910/2014 (eIDAS) quale Firma Elettronica Semplice con ' +
+          "tracciamento informatico dell'integrita documentale. L'impronta crittografica SHA-256 pre-firma garantisce " +
+          "l'immutabilita del documento o atto originale visionato dal firmatario; i riferimenti temporali, di rete e del dispositivo " +
+          'attestano la riconducibilita della manifestazione di volonta al firmatario sopra identificato.';
+
+        const legalLines = wrapText(sanitizePdfText(legalText), fontRegular, 8.2, tableW - 24);
+        const legalBoxH = 34 + legalLines.length * 11.5;
+
+        page.drawRectangle({
+          x: marginX,
+          y: cursorY - legalBoxH,
+          width: tableW,
+          height: legalBoxH,
+          color: rgb(0.97, 0.98, 0.99),
+          borderColor: navy,
+          borderWidth: 0.8,
+        });
+
+        page.drawText(legalTitle, {
+          x: marginX + 12,
+          y: cursorY - 17,
+          size: 8.8,
+          font: fontBold,
+          color: navy,
+        });
+
+        legalLines.forEach((line, idx) => {
+          page.drawText(line, {
+            x: marginX + 12,
+            y: cursorY - 32 - idx * 11.5,
+            size: 8.2,
+            font: fontRegular,
+            color: slate,
+          });
+        });
+
+        page.drawText('Documento generato automaticamente da GEODOM Sign · www.geodom.it', {
+          x: marginX,
+          y: 28,
+          size: 7.5,
+          font: fontRegular,
+          color: muted,
+        });
+      }
+
+      // ======================================================================
+      // EVENTI UI CLIENTE
+      // ======================================================================
+      function initClientEventListeners() {
+        dom.pdfViewerContainer.addEventListener('scroll', updateReadingProgress);
+
+        dom.btnPrevPage.addEventListener('click', () => {
+          if (state.currentPage > 1) scrollToPage(state.currentPage - 1);
+        });
+        dom.btnNextPage.addEventListener('click', () => {
+          if (state.currentPage < state.totalPages) scrollToPage(state.currentPage + 1);
+        });
+
+        dom.btnZoomIn.addEventListener('click', async () => {
+          if (state.scale < 2.2) {
+            state.scale = Math.min(2.2, +(state.scale + 0.2).toFixed(2));
+            await renderAllPages();
+          }
+        });
+        dom.btnZoomOut.addEventListener('click', async () => {
+          if (state.scale > 0.6) {
+            state.scale = Math.max(0.6, +(state.scale - 0.2).toFixed(2));
+            await renderAllPages();
+          }
+        });
+        dom.btnZoomFit.addEventListener('click', async () => {
+          const containerW = dom.pdfViewerContainer.clientWidth - 48;
+          if (state.pdfDocProxy && containerW > 200) {
+            const firstPage = await state.pdfDocProxy.getPage(1);
+            const baseViewport = firstPage.getViewport({ scale: 1 });
+            state.scale = Math.max(0.6, Math.min(2.0, +(containerW / baseViewport.width).toFixed(2)));
+            await renderAllPages();
+          }
+        });
+
+        dom.btnDownloadDraft.addEventListener('click', () => {
+          if (state.originalPdfBytes) {
+            downloadBytesAsFile(state.originalPdfBytes, state.originalFileName);
+          }
+        });
+
+        dom.tabBtnDraw.addEventListener('click', () => switchSignatureTab('draw'));
+        dom.tabBtnType.addEventListener('click', () => switchSignatureTab('type'));
+        dom.btnClearCanvas.addEventListener('click', clearSignatureCanvas);
+
+        dom.signerName.addEventListener('input', () => {
+          if (!state.typedManuallyEdited) {
+            syncTypedSignature(dom.signerName.value);
+          }
+          validateSubmitState();
+        });
+
+        dom.typedInput.addEventListener('input', () => {
+          state.typedManuallyEdited = true;
+          dom.typedPreview.textContent = dom.typedInput.value || '\u00A0';
+          validateSubmitState();
+        });
+
+        dom.consentCheckbox.addEventListener('change', validateSubmitState);
+        dom.btnSubmitSignature.addEventListener('click', handleConfirmAndSign);
+
+        dom.btnDownloadSigned.addEventListener('click', () => {
+          if (state.signedPdfBytes) {
+            const dateStr = formatFileDate(state.signedAt || new Date());
+            const cleanClient = (dom.signerName.value.trim() || 'Firmatario').replace(/[^a-zA-Z0-9_-]+/g, '_');
+            const outName = 'FIRMATO_' + dateStr + '_' + cleanClient + '_' + state.originalFileName;
+            downloadBytesAsFile(state.signedPdfBytes, outName);
+          }
+        });
+      }
+
+      function switchSignatureTab(tab) {
+        state.activeTab = tab;
+        const isDraw = tab === 'draw';
+
+        dom.tabBtnDraw.classList.toggle('active', isDraw);
+        dom.tabBtnDraw.classList.toggle('text-slate-500', !isDraw);
+        dom.tabBtnDraw.classList.toggle('border-transparent', !isDraw);
+        dom.tabBtnDraw.setAttribute('aria-selected', String(isDraw));
+
+        dom.tabBtnType.classList.toggle('active', !isDraw);
+        dom.tabBtnType.classList.toggle('text-slate-500', isDraw);
+        dom.tabBtnType.classList.toggle('border-transparent', isDraw);
+        dom.tabBtnType.setAttribute('aria-selected', String(!isDraw));
+
+        dom.tabPanelDraw.classList.toggle('hidden', !isDraw);
+        dom.tabPanelType.classList.toggle('hidden', isDraw);
+
+        validateSubmitState();
+      }
+
+      function syncTypedSignature(value) {
+        dom.typedInput.value = value;
+        dom.typedPreview.textContent = value || '\u00A0';
+      }
+
+      function validateSubmitState() {
+        const hasName = dom.signerName.value.trim().length >= 2;
+        const hasConsent = dom.consentCheckbox.checked;
+        const hasSignature =
+          state.activeTab === 'draw'
+            ? state.strokes.length > 0
+            : dom.typedInput.value.trim().length >= 2;
+
+        dom.btnSubmitSignature.disabled = !(hasName && hasConsent && hasSignature && state.originalPdfBytes);
+      }
+
+      function disableSigningForm() {
+        dom.signaturePanel.classList.add('opacity-50', 'pointer-events-none');
+        dom.btnSubmitSignature.disabled = true;
+      }
+
+      function showConfirmationScreen({ txUuid, signedAt, hashPre, hashPost, backendMessage }) {
+        dom.signaturePanel.classList.add('hidden');
+        dom.confirmationPanel.classList.remove('hidden');
+
+        dom.confirmUuid.textContent = txUuid;
+        dom.confirmTimestamp.textContent = formatItalianDateTime(signedAt, true);
+        dom.confirmHashPre.textContent = hashPre;
+        dom.confirmHashPost.textContent = hashPost;
+        dom.confirmBackendStatus.textContent = backendMessage;
+
+        dom.docStatusBadge.className =
+          'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200';
+        dom.docStatusBadge.innerHTML =
+          '<span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span> Firmato elettronicamente';
+
+        dom.confirmationPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+
+      // ======================================================================
+      // UTILITY CRITTOGRAFICHE, RETE (JSONP) E FORMATTAZIONE
+      // ======================================================================
+      async function computeSha256Hex(uint8Array) {
+        const hashBuffer = await crypto.subtle.digest('SHA-256', uint8Array);
+        const hashArray = Array.from(new Uint8Array(hashBuffer));
+        return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
+      }
+
+      function generateUuidV4() {
+        if (crypto.randomUUID) return crypto.randomUUID();
+        return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+          const r = (Math.random() * 16) | 0;
+          const v = c === 'x' ? r : (r & 0x3) | 0x8;
+          return v.toString(16);
+        });
+      }
+
+      function detectPublicIpJsonp() {
+        const cbName = '__geodomIpCallback_' + Math.random().toString(36).slice(2);
+        const script = document.createElement('script');
+        const timer = setTimeout(() => cleanup(), 3500);
+
+        function cleanup() {
+          clearTimeout(timer);
+          if (window[cbName]) delete window[cbName];
+          if (script.parentNode) script.parentNode.removeChild(script);
+        }
+
+        window[cbName] = function (data) {
+          if (data && data.ip) {
+            state.publicIp = data.ip;
+          }
+          cleanup();
+        };
+
+        script.src = 'https://api.ipify.org?format=jsonp&callback=' + cbName;
+        script.onerror = cleanup;
+        document.head.appendChild(script);
+      }
+
+      function parseUserAgentSummary(ua) {
+        let os = 'Sconosciuto';
+        if (/Windows NT 10/i.test(ua)) os = 'Windows 10/11';
+        else if (/Mac OS X/i.test(ua)) os = 'macOS';
+        else if (/Android/i.test(ua)) os = 'Android';
+        else if (/iPhone|iPad|iPod/i.test(ua)) os = 'iOS / iPadOS';
+        else if (/Linux/i.test(ua)) os = 'Linux';
+
+        let browser = 'Altro';
+        if (/Edg\//i.test(ua)) browser = 'Microsoft Edge';
+        else if (/Chrome\//i.test(ua) && !/Chromium/i.test(ua)) browser = 'Google Chrome';
+        else if (/Safari\//i.test(ua) && !/Chrome/i.test(ua)) browser = 'Apple Safari';
+        else if (/Firefox\//i.test(ua)) browser = 'Mozilla Firefox';
+
+        const device = /Mobi|Android|iPhone|iPad/i.test(ua) ? 'Mobile / Tablet' : 'Desktop';
+        return device + ' · ' + os + ' · ' + browser;
+      }
+
+      function formatItalianDate(date) {
+        return new Intl.DateTimeFormat('it-IT', {
+          timeZone: 'Europe/Rome',
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+        }).format(date);
+      }
+
+      function formatItalianDateTime(date, includeZone = false) {
+        const formatted = new Intl.DateTimeFormat('it-IT', {
+          timeZone: 'Europe/Rome',
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: false,
+        }).format(date);
+
+        if (!includeZone) return formatted;
+        const tzPart =
+          (new Intl.DateTimeFormat('it-IT', {
+            timeZone: 'Europe/Rome',
+            timeZoneName: 'short',
+          })
+            .formatToParts(date)
+            .find((p) => p.type === 'timeZoneName') || {}).value || 'CET/CEST';
+
+        return formatted + ' (' + tzPart + ')';
+      }
+
+      function formatFileDate(date) {
+        const y = date.getFullYear();
+        const m = String(date.getMonth() + 1).padStart(2, '0');
+        const d = String(date.getDate()).padStart(2, '0');
+        return '' + y + m + d;
+      }
+
+      function sanitizePdfText(str) {
+        return String(str || '')
+          .replace(/[àáâãä]/g, 'a')
+          .replace(/[èéêë]/g, 'e')
+          .replace(/[ìíîï]/g, 'i')
+          .replace(/[òóôõö]/g, 'o')
+          .replace(/[ùúûü]/g, 'u')
+          .replace(/[ÀÁÂÃÄ]/g, 'A')
+          .replace(/[ÈÉÊË]/g, 'E')
+          .replace(/[ÌÍÎÏ]/g, 'I')
+          .replace(/[ÒÓÔÕÖ]/g, 'O')
+          .replace(/[ÙÚÛÜ]/g, 'U')
+          .replace(/[^\x20-\x7E]/g, ' ');
+      }
+
+      function wrapText(text, font, fontSize, maxWidth) {
+        const words = text.split(/\s+/);
+        const lines = [];
+        let current = '';
+
+        for (const word of words) {
+          if (font.widthOfTextAtSize(word, fontSize) > maxWidth) {
+            if (current) {
+              lines.push(current);
+              current = '';
+            }
+            let chunk = '';
+            for (const ch of word) {
+              if (font.widthOfTextAtSize(chunk + ch, fontSize) > maxWidth) {
+                lines.push(chunk);
+                chunk = ch;
+              } else {
+                chunk += ch;
+              }
+            }
+            if (chunk) current = chunk;
+            continue;
+          }
+
+          const candidate = current ? current + ' ' + word : word;
+          if (font.widthOfTextAtSize(candidate, fontSize) <= maxWidth) {
+            current = candidate;
+          } else {
+            lines.push(current);
+            current = word;
+          }
+        }
+        if (current) lines.push(current);
+        return lines.length ? lines : [''];
+      }
+
+      function base64ToUint8Array(base64) {
+        const binary = atob(base64);
+        const len = binary.length;
+        const bytes = new Uint8Array(len);
+        for (let i = 0; i < len; i++) {
+          bytes[i] = binary.charCodeAt(i);
+        }
+        return bytes;
+      }
+
+      function uint8ArrayToBase64(bytes) {
+        let binary = '';
+        const chunkSize = 0x8000;
+        for (let i = 0; i < bytes.length; i += chunkSize) {
+          binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+        }
+        return btoa(binary);
+      }
+
+      function downloadBytesAsFile(bytes, fileName) {
+        const blob = new Blob([bytes], { type: 'application/pdf' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      function showBanner(type, message) {
+        dom.statusBanner.classList.remove('hidden');
+        dom.statusBannerText.textContent = message;
+
+        const styles = {
+          info: 'bg-sky-50 border-sky-200 text-sky-900',
+          warning: 'bg-amber-50 border-amber-200 text-amber-900',
+          error: 'bg-red-50 border-red-200 text-red-900',
+        };
+        dom.statusBannerInner.className = 'rounded-lg px-4 py-3 text-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border ' + (styles[type] || styles.info);
+      }
+
+      function hideBanner() {
+        dom.statusBanner.classList.add('hidden');
+      }
+
+      function showProcessing(text) {
+        dom.processingStepText.textContent = text;
+        dom.processingOverlay.classList.remove('hidden');
+      }
+
+      function hideProcessing() {
+        dom.processingOverlay.classList.add('hidden');
+      }
+    })();
+  </script>
+</body>
+</html>
