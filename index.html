@@ -309,6 +309,25 @@
             />
           </div>
 
+          <!-- Selettore Tipo Messaggio + Anteprima -->
+          <div class="space-y-2 pt-1 border-t border-emerald-200/80">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <label for="admin-message-type" class="text-xs font-semibold text-slate-700">Tipo di messaggio pronto:</label>
+              <select
+                id="admin-message-type"
+                class="px-3 py-1.5 rounded-lg border border-emerald-300 bg-white text-xs font-semibold text-geodom-navy focus:outline-none focus:ring-2 focus:ring-geodom-tech"
+              >
+                <option value="preventivo" selected>Messaggio Preventivo (Predefinito)</option>
+                <option value="generico">Messaggio Generico (Documenti / Atti)</option>
+              </select>
+            </div>
+            <textarea
+              id="admin-message-preview"
+              rows="7"
+              class="w-full px-3 py-2 rounded-lg border border-emerald-200 bg-white text-xs text-geodom-slate leading-relaxed focus:outline-none focus:ring-2 focus:ring-geodom-tech"
+            ></textarea>
+          </div>
+
           <div class="flex flex-col sm:flex-row gap-2.5">
             <a
               id="btn-whatsapp-share"
@@ -672,6 +691,8 @@
         adminResultBox: document.getElementById('admin-result-box'),
         adminCopyFeedback: document.getElementById('admin-copy-feedback'),
         adminGeneratedUrl: document.getElementById('admin-generated-url'),
+        adminMessageType: document.getElementById('admin-message-type'),
+        adminMessagePreview: document.getElementById('admin-message-preview'),
         btnWhatsappShare: document.getElementById('btn-whatsapp-share'),
         btnCopyClientMessage: document.getElementById('btn-copy-client-message'),
         copyMsgLabel: document.getElementById('copy-msg-label'),
@@ -833,6 +854,8 @@
         dom.adminClientName.addEventListener('input', validateAdminForm);
         dom.btnGenerateLink.addEventListener('click', handleGenerateClientLink);
         dom.btnCopyClientMessage.addEventListener('click', handleCopyClientMessage);
+        dom.adminMessageType.addEventListener('change', updateAdminMessagePreview);
+        dom.adminMessagePreview.addEventListener('input', syncWhatsappFromPreview);
 
         await loadPendingDocumentsList();
       }
@@ -912,15 +935,8 @@
           '&titolo=' + encodeURIComponent(finalTitle);
 
         dom.adminGeneratedUrl.value = finalUrl;
-
-        const readyMessage =
-          'Gentile ' + clientName + ',\n' +
-          'Le trasmettiamo il link sicuro per visionare e sottoscrivere elettronicamente il documento "' + finalTitle + '" di GEODOM Consulting:\n\n' +
-          finalUrl + '\n\n' +
-          'Cordiali saluti,\nGEODOM Consulting – Studio Tecnico & Consulenza';
-
-        state.lastClientMessage = readyMessage;
-        dom.btnWhatsappShare.href = 'https://wa.me/?text=' + encodeURIComponent(readyMessage);
+        state.lastLinkData = { clientName: clientName, finalTitle: finalTitle, finalUrl: finalUrl };
+        updateAdminMessagePreview();
 
         const copied = await copyToClipboard(finalUrl);
         dom.adminCopyFeedback.textContent = copied
@@ -929,6 +945,47 @@
 
         dom.copyMsgLabel.textContent = 'Copia messaggio pronto per il cliente';
         dom.adminResultBox.classList.remove('hidden');
+      }
+
+      function buildClientMessage(type, clientName, finalTitle, finalUrl) {
+        if (type === 'preventivo') {
+          return (
+            'Gentile ' + clientName + ',\n\n' +
+            'Le trasmettiamo il link sicuro per visionare il preventivo "' + finalTitle + '" predisposto da GEODOM Consulting:\n\n' +
+            finalUrl + '\n\n' +
+            "Attraverso il collegamento può consultare integralmente il preventivo, scaricarne una copia e, per l'accettazione, sottoscriverlo seguendo la semplice procedura guidata a schermo (firma con dito/mouse o digitata).\n\n" +
+            "Lo studio GEODOM Consulting garantisce il massimo standard qualitativo e tecnico possibile nell'esecuzione delle prestazioni proposte.\n\n" +
+            'Restiamo a disposizione per qualsiasi chiarimento.\n' +
+            'Cordiali saluti,\nGEODOM Consulting – Studio Tecnico & Consulenza (www.geodom.it)'
+          );
+        }
+
+        return (
+          'Gentile ' + clientName + ',\n' +
+          'Le trasmettiamo il link sicuro per visionare e sottoscrivere elettronicamente il documento "' + finalTitle + '" di GEODOM Consulting:\n\n' +
+          finalUrl + '\n\n' +
+          'Cordiali saluti,\nGEODOM Consulting – Studio Tecnico & Consulenza'
+        );
+      }
+
+      function updateAdminMessagePreview() {
+        if (!state.lastLinkData) return;
+        const type = dom.adminMessageType.value || 'preventivo';
+        const msg = buildClientMessage(
+          type,
+          state.lastLinkData.clientName,
+          state.lastLinkData.finalTitle,
+          state.lastLinkData.finalUrl
+        );
+        dom.adminMessagePreview.value = msg;
+        syncWhatsappFromPreview();
+        dom.copyMsgLabel.textContent = 'Copia messaggio pronto per il cliente';
+      }
+
+      function syncWhatsappFromPreview() {
+        const msg = dom.adminMessagePreview.value || '';
+        state.lastClientMessage = msg;
+        dom.btnWhatsappShare.href = 'https://wa.me/?text=' + encodeURIComponent(msg);
       }
 
       async function handleCopyClientMessage() {
