@@ -253,17 +253,30 @@
         </div>
 
         <!-- Campo a) Nome e Cognome del Cliente -->
-        <div>
-          <label for="admin-client-name" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
-            Nome e Cognome del Cliente <span class="text-red-600">*</span>
-          </label>
-          <input
-            id="admin-client-name"
-            type="text"
-            placeholder="Es. Ing. Mario Rossi"
-            class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-geodom-navy font-medium focus:outline-none focus:ring-2 focus:ring-geodom-tech focus:border-geodom-tech transition"
-            required
-          />
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="admin-client-name" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+              Nome e Cognome del Cliente <span class="text-red-600">*</span>
+            </label>
+            <input
+              id="admin-client-name"
+              type="text"
+              placeholder="Es. Ing. Mario Rossi"
+              class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-geodom-navy font-medium focus:outline-none focus:ring-2 focus:ring-geodom-tech focus:border-geodom-tech transition"
+              required
+            />
+          </div>
+          <div>
+            <label for="admin-client-phone" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+              Telefono / WhatsApp <span class="text-slate-400 font-normal normal-case">(facoltativo)</span>
+            </label>
+            <input
+              id="admin-client-phone"
+              type="tel"
+              placeholder="Es. +39 333 1234567"
+              class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-geodom-slate focus:outline-none focus:ring-2 focus:ring-geodom-tech focus:border-geodom-tech transition"
+            />
+          </div>
         </div>
 
         <!-- Campo b) Oggetto / Titolo del Documento -->
@@ -417,7 +430,7 @@
       </div>
 
       <!-- Dati Firmatario -->
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
         <div>
           <label for="signer-name" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
             Nome e Cognome del Firmatario <span class="text-red-600">*</span>
@@ -428,6 +441,17 @@
             placeholder="Es. Ing. Mario Rossi"
             class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-geodom-navy font-medium focus:outline-none focus:ring-2 focus:ring-geodom-tech focus:border-geodom-tech transition"
             required
+          />
+        </div>
+        <div>
+          <label for="signer-phone" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+            Telefono / WhatsApp
+          </label>
+          <input
+            id="signer-phone"
+            type="tel"
+            placeholder="es. +39 333 1234567"
+            class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-geodom-slate focus:outline-none focus:ring-2 focus:ring-geodom-tech focus:border-geodom-tech transition"
           />
         </div>
         <div>
@@ -686,6 +710,7 @@
         adminPdfSelect: document.getElementById('admin-pdf-select'),
         adminPdfCount: document.getElementById('admin-pdf-count'),
         adminClientName: document.getElementById('admin-client-name'),
+        adminClientPhone: document.getElementById('admin-client-phone'),
         adminDocTitle: document.getElementById('admin-doc-title'),
         btnGenerateLink: document.getElementById('btn-generate-link'),
         adminResultBox: document.getElementById('admin-result-box'),
@@ -713,6 +738,7 @@
 
         signaturePanel: document.getElementById('signature-panel'),
         signerName: document.getElementById('signer-name'),
+        signerPhone: document.getElementById('signer-phone'),
         signerEmail: document.getElementById('signer-email'),
         tabBtnDraw: document.getElementById('tab-btn-draw'),
         tabBtnType: document.getElementById('tab-btn-type'),
@@ -788,6 +814,7 @@
             admin: urlParams.get('admin') || '',
             cliente: urlParams.get('cliente') || urlParams.get('name') || '',
             titolo: urlParams.get('titolo') || urlParams.get('doc') || urlParams.get('title') || '',
+            tel: urlParams.get('tel') || urlParams.get('telefono') || urlParams.get('phone') || '',
             email: urlParams.get('email') || '',
             date: urlParams.get('date') || '',
           };
@@ -801,6 +828,7 @@
                   admin: p.admin || fallback.admin,
                   cliente: p.cliente || p.name || fallback.cliente,
                   titolo: p.titolo || p.doc || p.title || fallback.titolo,
+                  tel: p.tel || p.telefono || p.phone || fallback.tel,
                   email: p.email || fallback.email,
                   date: p.date || fallback.date,
                 });
@@ -923,19 +951,23 @@
         const fileId = dom.adminPdfSelect.value;
         const rawFileName = (selectedOption && selectedOption.dataset.filename) || 'Documento.pdf';
         const clientName = dom.adminClientName.value.trim();
+        const clientPhone = dom.adminClientPhone.value.trim();
         const customTitle = dom.adminDocTitle.value.trim();
         const finalTitle = customTitle || rawFileName.replace(/\.pdf$/i, '');
 
         if (!fileId || !clientName) return;
 
         const baseUrl = state.webAppUrl || window.location.href.split('?')[0];
-        const finalUrl =
+        let finalUrl =
           baseUrl + '?fileId=' + encodeURIComponent(fileId) +
           '&cliente=' + encodeURIComponent(clientName) +
           '&titolo=' + encodeURIComponent(finalTitle);
+        if (clientPhone) {
+          finalUrl += '&tel=' + encodeURIComponent(clientPhone);
+        }
 
         dom.adminGeneratedUrl.value = finalUrl;
-        state.lastLinkData = { clientName: clientName, finalTitle: finalTitle, finalUrl: finalUrl };
+        state.lastLinkData = { clientName: clientName, clientPhone: clientPhone, finalTitle: finalTitle, finalUrl: finalUrl };
         updateAdminMessagePreview();
 
         const copied = await copyToClipboard(finalUrl);
@@ -985,7 +1017,12 @@
       function syncWhatsappFromPreview() {
         const msg = dom.adminMessagePreview.value || '';
         state.lastClientMessage = msg;
-        dom.btnWhatsappShare.href = 'https://wa.me/?text=' + encodeURIComponent(msg);
+        const rawPhone = (state.lastLinkData && state.lastLinkData.clientPhone) || dom.adminClientPhone.value.trim();
+        const digits = rawPhone.replace(/\D/g, '');
+        const waPhone = digits.length === 10 && digits.charAt(0) === '3' ? '39' + digits : digits;
+        dom.btnWhatsappShare.href = waPhone
+          ? 'https://wa.me/' + waPhone + '?text=' + encodeURIComponent(msg)
+          : 'https://wa.me/?text=' + encodeURIComponent(msg);
       }
 
       async function handleCopyClientMessage() {
@@ -1037,6 +1074,9 @@
         if (params.cliente) {
           dom.signerName.value = params.cliente;
           syncTypedSignature(params.cliente);
+        }
+        if (params.tel) {
+          dom.signerPhone.value = params.tel;
         }
         if (params.email) {
           dom.signerEmail.value = params.email;
@@ -1390,6 +1430,7 @@
         if (dom.btnSubmitSignature.disabled) return;
 
         const signerName = dom.signerName.value.trim();
+        const signerPhone = dom.signerPhone.value.trim();
         const signerEmail = dom.signerEmail.value.trim();
         state.signedAt = new Date();
 
@@ -1456,7 +1497,7 @@
 
           showProcessing('3/4 · Generazione Certificato di Tracciamento (Audit Trail)...');
           const txUuid = generateUuidV4();
-          const auditMetadata = buildAuditMetadata(txUuid, hashPre, signerName, signerEmail);
+          const auditMetadata = buildAuditMetadata(txUuid, hashPre, signerName, signerEmail, signerPhone);
           await appendAuditTrailPage(pdfDoc, auditMetadata, fontRegular, fontBold);
 
           showProcessing('4/4 · Sigillatura finale SHA-256 e salvataggio su Google Drive...');
@@ -1467,6 +1508,7 @@
           const resp = await runGas('submitSignedPdf', {
             fileId: state.fileId,
             signerName,
+            signerPhone,
             signerEmail,
             originalFileName: state.originalFileName,
             txUuid,
@@ -1495,7 +1537,7 @@
         }
       }
 
-      function buildAuditMetadata(txUuid, hashPre, signerName, signerEmail) {
+      function buildAuditMetadata(txUuid, hashPre, signerName, signerEmail, signerPhone) {
         const ua = navigator.userAgent;
         const deviceSummary = parseUserAgentSummary(ua);
         const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Rome';
@@ -1514,6 +1556,7 @@
           originalFileName: state.originalFileName,
           hashPre,
           signerName,
+          signerPhone: signerPhone || 'Non fornito',
           signerEmail: signerEmail || 'Non fornito',
           signatureMethod: signatureMethodDesc,
           openedIso: state.openedAt.toISOString(),
@@ -1570,6 +1613,7 @@
           ['Nome File Originale', meta.originalFileName],
           ['Impronta Hash SHA-256 (Pre-Firma)', meta.hashPre],
           ['Firmatario (Nome e Cognome)', meta.signerName],
+          ['Telefono / WhatsApp Firmatario', meta.signerPhone],
           ['Indirizzo Email Firmatario', meta.signerEmail],
           ['Modalita di Sottoscrizione', meta.signatureMethod],
           ['Apertura Documento (ISO 8601)', meta.openedIso],
