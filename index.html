@@ -250,6 +250,7 @@
             <option value="">Caricamento documenti da Google Drive in corso...</option>
           </select>
           <p id="admin-pdf-count" class="text-xs text-slate-500 mt-1.5"></p>
+          <p id="admin-detect-status" class="hidden text-xs mt-1 font-medium"></p>
         </div>
 
         <!-- Campo a) Nome, Telefono ed Email del Cliente -->
@@ -694,6 +695,7 @@
         typedManuallyEdited: false,
         publicIp: 'Non rilevabile (offline/bloccato)',
         lastClientMessage: '',
+        adminPdfCache: {},
       };
 
       // ======================================================================
@@ -720,6 +722,7 @@
         btnRefreshDocs: document.getElementById('btn-refresh-docs'),
         adminPdfSelect: document.getElementById('admin-pdf-select'),
         adminPdfCount: document.getElementById('admin-pdf-count'),
+        adminDetectStatus: document.getElementById('admin-detect-status'),
         adminClientName: document.getElementById('admin-client-name'),
         adminClientPhone: document.getElementById('admin-client-phone'),
         adminClientEmail: document.getElementById('admin-client-email'),
@@ -890,8 +893,20 @@
         dom.studioAdminPanel.classList.remove('hidden');
 
         dom.btnRefreshDocs.addEventListener('click', loadPendingDocumentsList);
-        dom.adminPdfSelect.addEventListener('change', validateAdminForm);
-        dom.adminClientName.addEventListener('input', validateAdminForm);
+        dom.adminPdfSelect.addEventListener('change', () => {
+          validateAdminForm();
+          handleAdminPdfSelected();
+        });
+        dom.adminClientName.addEventListener('input', () => {
+          dom.adminClientName.dataset.autofilled = '0';
+          validateAdminForm();
+        });
+        dom.adminClientPhone.addEventListener('input', () => {
+          dom.adminClientPhone.dataset.autofilled = '0';
+        });
+        dom.adminClientEmail.addEventListener('input', () => {
+          dom.adminClientEmail.dataset.autofilled = '0';
+        });
         dom.btnGenerateLink.addEventListener('click', handleGenerateClientLink);
         dom.btnCopyClientMessage.addEventListener('click', handleCopyClientMessage);
         dom.adminMessageType.addEventListener('change', updateAdminMessagePreview);
@@ -956,6 +971,172 @@
         const hasFile = Boolean(dom.adminPdfSelect.value);
         const hasClient = dom.adminClientName.value.trim().length >= 2;
         dom.btnGenerateLink.disabled = !(hasFile && hasClient);
+      }
+
+      async function handleAdminPdfSelected() {
+        const fileId = dom.adminPdfSelect.value;
+        const selectedOption = dom.adminPdfSelect.options[dom.adminPdfSelect.selectedIndex];
+        const rawFileName = (selectedOption && selectedOption.dataset.filename) || '';
+
+        if (!fileId) {
+          dom.adminDetectStatus.classList.add('hidden');
+          return;
+        }
+
+        dom.adminDetectStatus.classList.remove('hidden');
+        dom.adminDetectStatus.className = 'text-xs mt-1 font-medium text-geodom-tech';
+        dom.adminDetectStatus.textContent = 'Analisi del PDF in corso per rilevare automaticamente il committente...';
+
+        try {
+          let detected = state.adminPdfCache[fileId];
+          if (!detected) {
+            const resp = await runGas('getDocumentByFileId', fileId);
+            if (resp && resp.success && resp.pdfBase64) {
+              const bytes = base64ToUint8Array(resp.pdfBase64);
+              detected = await extractRecipientFromPdfBytes(bytes, resp.fileName || rawFileName);
+              state.adminPdfCache[fileId] = detected;
+            } else {
+              detected = extractRecipientFromFileName(rawFileName);
+            }
+          }
+
+          // Se l'utente nel frattempo ha cambiato selezione, ignora
+          if (dom.adminPdfSelect.value !== fileId) return;
+
+          if (detected.name && (!dom.adminClientName.value.trim() || dom.adminClientName.dataset.autofilled === '1')) {
+            dom.adminClientName.value = detected.name;
+            dom.adminClientName.dataset.autofilled = '1';
+          } else if (!detected.name && dom.adminClientName.dataset.autofilled === '1') {
+            dom.adminClientName.value = '';
+          }
+
+          if (detected.phone && (!dom.adminClientPhone.value.trim() || dom.adminClientPhone.dataset.autofilled === '1')) {
+            dom.adminClientPhone.value = detected.phone;
+            dom.adminClientPhone.dataset.autofilled = '1';
+          } else if (!detected.phone && dom.adminClientPhone.dataset.autofilled === '1') {
+            dom.adminClientPhone.value = '';
+          }
+
+          if (detected.email && (!dom.adminClientEmail.value.trim() || dom.adminClientEmail.dataset.autofilled === '1')) {
+            dom.adminClientEmail.value = detected.email;
+            dom.adminClientEmail.dataset.autofilled = '1';
+          } else if (!detected.email && dom.adminClientEmail.dataset.autofilled === '1') {
+            dom.adminClientEmail.value = '';
+          }
+
+          if (detected.name || detected.email || detected.phone) {
+            dom.adminDetectStatus.className = 'text-xs mt-1 font-medium text-emerald-700';
+            dom.adminDetectStatus.textContent = 'Dati committente proposti automaticamente dal documento (modificabili liberamente).';
+          } else {
+            dom.adminDetectStatus.className = 'text-xs mt-1 font-medium text-slate-500';
+            dom.adminDetectStatus.textContent = 'Nessun committente rilevato automaticamente nel testo del PDF: inseriscilo manualmente.';
+          }
+
+          validateAdminForm();
+        } catch (_) {
+          dom.adminDetectStatus.className = 'text-xs mt-1 font-medium text-slate-500';
+          dom.adminDetectStatus.textContent = 'Inserisci manualmente i dati del committente.';
+        }
+      }
+
+      async function extractRecipientFromPdfBytes(pdfBytes, fileName) {
+        const result = { name: '', phone: '', email: '' };
+        try {
+          if (!window.pdfjsLib) return extractRecipientFromFileName(fileName);
+
+          const task = window.pdfjsLib.getDocument({
+            data: pdfBytes.slice(),
+            disableWorker: isGasEnvironment(),
+          });
+          const pdf = await task.promise;
+          const maxPages = Math.min(pdf.numPages, 2);
+          const allLines = [];
+
+          for (let p = 1; p <= maxPages; p++) {
+            const page = await pdf.getPage(p);
+            const tc = await page.getTextContent();
+            const rowsMap = new Map();
+
+            tc.items.forEach((item) => {
+              if (!item.str || !item.str.trim()) return;
+              const y = Math.round((item.transform ? item.transform[5] : 0) / 4) * 4;
+              if (!rowsMap.has(y)) rowsMap.set(y, []);
+              rowsMap.get(y).push({ x: item.transform ? item.transform[4] : 0, str: item.str });
+            });
+
+            const sortedYs = Array.from(rowsMap.keys()).sort((a, b) => b - a);
+            sortedYs.forEach((y) => {
+              const parts = rowsMap.get(y).sort((a, b) => a.x - b.x).map((i) => i.str.trim());
+              const line = parts.join(' ').replace(/\s+/g, ' ').trim();
+              if (line) allLines.push(line);
+            });
+          }
+
+          const fullText = allLines.join('\n');
+
+          // 1. Ricerca Email del cliente (escludendo domini GEODOM)
+          const emailMatches = fullText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g) || [];
+          for (let i = 0; i < emailMatches.length; i++) {
+            const em = emailMatches[i];
+            if (!/geodom/i.test(em)) {
+              result.email = em;
+              break;
+            }
+          }
+
+          // 2. Ricerca Cellulare / WhatsApp (3xx...)
+          const phoneMatch = fullText.match(/(?:\+39\s*)?3\d{2}[\s.\-]?\d{3}[\s.\-]?\d{3,4}/);
+          if (phoneMatch) {
+            result.phone = phoneMatch[0].replace(/\s+/g, ' ').trim();
+          }
+
+          // 3. Ricerca Nome / Ragione Sociale Committente
+          const labelRegex = /^(?:spett\.?\s*le|spettabile|gent\.?\s*m[oa]|egr\.?(?:\s*sig\.?(?:ra)?)?|egregi[oa]|alla\s+c\.?\s*a\.?|committente|cliente|destinatario|firmatario|richiedente|intestat[oa]\s+a|incarico\s+conferito\s+da)\s*[:\-–]?\s*(.*)$/i;
+          for (let i = 0; i < allLines.length; i++) {
+            const m = allLines[i].match(labelRegex);
+            if (!m) continue;
+            let candidate = (m[1] || '').trim();
+            if (!candidate && i + 1 < allLines.length) {
+              candidate = allLines[i + 1].trim();
+            }
+            candidate = cleanRecipientCandidate(candidate);
+            if (candidate && !/geodom/i.test(candidate)) {
+              result.name = candidate;
+              break;
+            }
+          }
+
+          if (!result.name) {
+            const fromFile = extractRecipientFromFileName(fileName);
+            if (fromFile.name) result.name = fromFile.name;
+          }
+        } catch (_) {
+          return extractRecipientFromFileName(fileName);
+        }
+        return result;
+      }
+
+      function cleanRecipientCandidate(str) {
+        if (!str) return '';
+        let s = str
+          .replace(/\s+(?:C\.?F\.?|P\.?\s*IVA|Tel\.?|Cell\.?|Email|PEC|Via|Viale|Piazza|Corso)\b.*$/i, '')
+          .replace(/^[:\-–\s,]+|[:\-–\s,;]+$/g, '')
+          .trim();
+        if (s.length < 3 || s.length > 70) return '';
+        if (/^(?:via|viale|piazza|corso|oggetto|data|preventivo|spett)/i.test(s)) return '';
+        return s;
+      }
+
+      function extractRecipientFromFileName(fileName) {
+        const res = { name: '', phone: '', email: '' };
+        if (!fileName) return res;
+        let base = fileName.replace(/\.pdf$/i, '').replace(/[_\-]+/g, ' ');
+        base = base.replace(/\b(?:preventivo|lettera|incarico|delega|verbale|contratto|geodom|consulting|sign|comunicazione|firmato|bozza|rev\d*|n\.?)\b/gi, ' ');
+        base = base.replace(/\b\d{1,8}\b/g, ' ').replace(/\s+/g, ' ').trim();
+        if (base.length >= 4 && /[a-zA-Z]{2,}/.test(base)) {
+          res.name = base;
+        }
+        return res;
       }
 
       async function handleGenerateClientLink() {
