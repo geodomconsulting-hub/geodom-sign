@@ -238,6 +238,26 @@
       </div>
 
       <div class="space-y-5">
+        <!-- Area Drag & Drop Caricamento Rapido PDF su Drive -->
+        <div
+          id="admin-dropzone"
+          class="rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/70 hover:border-geodom-tech hover:bg-sky-50/40 transition p-4 sm:p-5 text-center cursor-pointer"
+        >
+          <input id="admin-file-input" type="file" accept="application/pdf" class="hidden" />
+          <div class="flex flex-col items-center gap-1.5 pointer-events-none">
+            <svg class="w-8 h-8 text-geodom-navy/80" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+            </svg>
+            <p class="text-xs sm:text-sm font-semibold text-geodom-navy">
+              Trascina qui il file PDF da firmare <span class="text-geodom-tech underline">oppure clicca per sceglierlo dal PC</span>
+            </p>
+            <p class="text-[11px] text-slate-500">
+              Verrà copiato automaticamente nella cartella Google Drive "Documenti da firmare" e selezionato qui sotto.
+            </p>
+          </div>
+          <p id="admin-upload-status" class="hidden text-xs font-semibold mt-2"></p>
+        </div>
+
         <!-- Menu a tendina PDF da Google Drive -->
         <div>
           <label for="admin-pdf-select" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
@@ -719,6 +739,9 @@
 
         // Pannello Gestione Studio
         studioAdminPanel: document.getElementById('studio-admin-panel'),
+        adminDropzone: document.getElementById('admin-dropzone'),
+        adminFileInput: document.getElementById('admin-file-input'),
+        adminUploadStatus: document.getElementById('admin-upload-status'),
         btnRefreshDocs: document.getElementById('btn-refresh-docs'),
         adminPdfSelect: document.getElementById('admin-pdf-select'),
         adminPdfCount: document.getElementById('admin-pdf-count'),
@@ -818,6 +841,15 @@
           });
           return await r.json();
         }
+        if (functionName === 'uploadPendingPdf') {
+          const payload = Object.assign({ action: 'uploadPendingPdf' }, args[0] || {});
+          const r = await fetch(CONFIG.BACKEND_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(payload),
+          });
+          return await r.json();
+        }
         throw new Error('Funzione backend non supportata: ' + functionName);
       }
 
@@ -892,7 +924,8 @@
         dom.headerAdminBadge.classList.remove('hidden');
         dom.studioAdminPanel.classList.remove('hidden');
 
-        dom.btnRefreshDocs.addEventListener('click', loadPendingDocumentsList);
+        dom.btnRefreshDocs.addEventListener('click', () => loadPendingDocumentsList());
+        initAdminDropzone();
         dom.adminPdfSelect.addEventListener('change', () => {
           validateAdminForm();
           handleAdminPdfSelected();
@@ -915,7 +948,78 @@
         await loadPendingDocumentsList();
       }
 
-      async function loadPendingDocumentsList() {
+      function initAdminDropzone() {
+        const dz = dom.adminDropzone;
+        const input = dom.adminFileInput;
+
+        dz.addEventListener('click', () => input.click());
+        input.addEventListener('change', (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (file) handleAdminFileUpload(file);
+          input.value = '';
+        });
+
+        ['dragenter', 'dragover'].forEach((evt) => {
+          dz.addEventListener(evt, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            dz.classList.add('border-geodom-tech', 'bg-sky-50');
+          });
+        });
+
+        ['dragleave', 'drop'].forEach((evt) => {
+          dz.addEventListener(evt, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            dz.classList.remove('border-geodom-tech', 'bg-sky-50');
+          });
+        });
+
+        dz.addEventListener('drop', (e) => {
+          const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+          if (file) handleAdminFileUpload(file);
+        });
+      }
+
+      async function handleAdminFileUpload(file) {
+        if (!file || (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf')) {
+          dom.adminUploadStatus.classList.remove('hidden');
+          dom.adminUploadStatus.className = 'text-xs font-semibold mt-2 text-red-600';
+          dom.adminUploadStatus.textContent = 'Seleziona o trascina esclusivamente un file PDF (.pdf).';
+          return;
+        }
+
+        dom.adminUploadStatus.classList.remove('hidden');
+        dom.adminUploadStatus.className = 'text-xs font-semibold mt-2 text-geodom-tech';
+        dom.adminUploadStatus.textContent = 'Caricamento di "' + file.name + '" in Google Drive in corso...';
+
+        try {
+          const buffer = await file.arrayBuffer();
+          const bytes = new Uint8Array(buffer);
+          const detected = await extractRecipientFromPdfBytes(bytes, file.name);
+
+          const resp = await runGas('uploadPendingPdf', {
+            fileName: file.name,
+            pdfBase64: uint8ArrayToBase64(bytes),
+          });
+
+          if (!resp || !resp.success) {
+            throw new Error((resp && resp.error) || 'Errore durante il caricamento su Drive.');
+          }
+
+          state.adminPdfCache[resp.fileId] = detected;
+          dom.adminUploadStatus.className = 'text-xs font-semibold mt-2 text-emerald-700';
+          dom.adminUploadStatus.textContent = 'File "' + resp.fileName + '" salvato in "Documenti da firmare"!';
+
+          await loadPendingDocumentsList(resp.fileId);
+          await handleAdminPdfSelected();
+        } catch (err) {
+          dom.adminUploadStatus.className = 'text-xs font-semibold mt-2 text-red-600';
+          dom.adminUploadStatus.textContent = 'Errore caricamento: ' + err.message;
+        }
+      }
+
+      async function loadPendingDocumentsList(selectFileId) {
         dom.adminPdfSelect.innerHTML = '<option value="">Caricamento documenti da Google Drive in corso...</option>';
         dom.adminPdfSelect.disabled = true;
         dom.btnGenerateLink.disabled = true;
@@ -957,6 +1061,9 @@
           });
 
           dom.adminPdfSelect.disabled = false;
+          if (selectFileId) {
+            dom.adminPdfSelect.value = selectFileId;
+          }
           dom.adminPdfCount.textContent = docs.length + ' document' + (docs.length === 1 ? 'o' : 'i') + ' PDF disponibil' + (docs.length === 1 ? 'e' : 'i') + " per l'invio.";
           hideBanner();
         } catch (err) {
