@@ -1193,15 +1193,19 @@
             break;
           }
 
-          // 2. Ricerca Cellulare / WhatsApp (3xx...), escludendo il numero dello studio (3474437936)
-          const phoneMatches = fullText.match(/(?:\+39\s*)?3\d{2}[\s.\-]?\d{2,3}[\s.\-]?\d{2,4}(?:[\s.\-]?\d{2,4})?/g) || [];
-          for (let i = 0; i < phoneMatches.length; i++) {
-            const rawPhone = phoneMatches[i].replace(/\s+/g, ' ').trim();
+          // 2. Ricerca Cellulare / WhatsApp (3xx...), escludendo IBAN, codici lunghi e il numero dello studio (3474437936)
+          const textWithoutIban = fullText
+            .replace(/IT\s*53\s*B\s*0885\s*2680\s*1002\s*3010\s*0249\s*26/gi, ' ')
+            .replace(/\b[A-Z]{2}\d{2}[A-Z0-9\s]{11,34}\b/gi, ' ');
+          const phoneRegex = /(?:^|[^\d])((?:\+39\s*)?3\d{2}[\s.\-]?\d{2,3}[\s.\-]?\d{3,4})(?!\d)/g;
+          let pm;
+          while ((pm = phoneRegex.exec(textWithoutIban)) !== null) {
+            const rawPhone = pm[1].replace(/\s+/g, ' ').trim();
             const digits = rawPhone.replace(/\D/g, '');
             if (digits.indexOf('3474437936') !== -1) {
               continue;
             }
-            if (digits.length >= 9) {
+            if (digits.length >= 9 && digits.length <= 13) {
               result.phone = rawPhone;
               break;
             }
