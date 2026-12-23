@@ -832,6 +832,10 @@
           const r = await fetch(CONFIG.BACKEND_URL + '?action=getDocument&fileId=' + encodeURIComponent(args[0] || ''));
           return await r.json();
         }
+        if (functionName === 'getServerTime') {
+          const r = await fetch(CONFIG.BACKEND_URL + '?action=serverTime');
+          return await r.json();
+        }
         if (functionName === 'submitSignedPdf') {
           const payload = Object.assign({ action: 'submitSignedPdf' }, args[0] || {});
           const r = await fetch(CONFIG.BACKEND_URL, {
@@ -1750,12 +1754,19 @@
         const signerName = dom.signerName.value.trim();
         const signerPhone = dom.signerPhone.value.trim();
         const signerEmail = dom.signerEmail.value.trim();
-        state.signedAt = new Date();
 
-        showProcessing('1/4 · Calcolo impronta crittografica SHA-256 originale...');
+        showProcessing('1/4 · Acquisizione orario ufficiale server Google e SHA-256...');
 
         try {
-          const hashPre = await computeSha256Hex(state.originalPdfBytes);
+          const [hashPre, serverTime] = await Promise.all([
+            computeSha256Hex(state.originalPdfBytes),
+            runGas('getServerTime'),
+          ]);
+
+          if (!serverTime || !serverTime.success || !serverTime.serverLocal) {
+            throw new Error('Impossibile acquisire il riferimento temporale ufficiale dal server Google.');
+          }
+          state.signedAt = new Date(serverTime.serverIso);
 
           showProcessing("2/4 · Apposizione sigillo grafico di firma sull'ultima pagina...");
           const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
@@ -1796,7 +1807,7 @@
           const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
 
           const captionLine1 = sanitizePdfText('Firmato elettronicamente da ' + signerName);
-          const captionLine2 = sanitizePdfText('il ' + formatItalianDateTime(state.signedAt));
+          const captionLine2 = sanitizePdfText('il ' + serverTime.serverLocal + ' (' + serverTime.serverTz + ')');
 
           lastPage.drawText(captionLine1, {
             x: targetX + 6,
@@ -1815,7 +1826,7 @@
 
           showProcessing('3/4 · Generazione Certificato di Tracciamento (Audit Trail)...');
           const txUuid = generateUuidV4();
-          const auditMetadata = buildAuditMetadata(txUuid, hashPre, signerName, signerEmail, signerPhone);
+          const auditMetadata = buildAuditMetadata(txUuid, hashPre, signerName, signerEmail, signerPhone, serverTime);
           await appendAuditTrailPage(pdfDoc, auditMetadata, fontRegular, fontBold);
 
           showProcessing('4/4 · Sigillatura finale SHA-256 e salvataggio su Google Drive...');
@@ -1825,6 +1836,7 @@
 
           const resp = await runGas('submitSignedPdf', {
             fileId: state.fileId,
+            docTitle: state.docTitle,
             signerName,
             signerPhone,
             signerEmail,
@@ -1843,7 +1855,7 @@
 
           showConfirmationScreen({
             txUuid,
-            signedAt: state.signedAt,
+            signedAtText: (resp.serverTimestamp || serverTime.serverLocal) + ' (' + (resp.serverTz || serverTime.serverTz) + ')',
             hashPre,
             hashPost,
             backendMessage: 'Documento archiviato su Google Drive (' + resp.savedFileName + ') e notifiche inviate.',
@@ -1856,7 +1868,7 @@
         }
       }
 
-      function buildAuditMetadata(txUuid, hashPre, signerName, signerEmail, signerPhone) {
+      function buildAuditMetadata(txUuid, hashPre, signerName, signerEmail, signerPhone, serverTime) {
         const ua = navigator.userAgent;
         const deviceSummary = parseUserAgentSummary(ua);
         const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Rome';
@@ -1870,6 +1882,9 @@
           signatureMethodDesc = 'Firma Tipografica Digitata ("' + dom.typedInput.value.trim() + '")';
         }
 
+        const serverSignedText =
+          serverTime.serverLocal + ' (' + serverTime.serverTz + ') - Ora di sistema registrata sui server Google al momento della conferma di firma (non modificabile dal dispositivo del firmatario).';
+
         return {
           txUuid,
           originalFileName: state.originalFileName,
@@ -1880,8 +1895,9 @@
           signatureMethod: signatureMethodDesc,
           openedIso: state.openedAt.toISOString(),
           openedLocal: formatItalianDateTime(state.openedAt, true),
-          signedIso: state.signedAt.toISOString(),
-          signedLocal: formatItalianDateTime(state.signedAt, true),
+          signedIso: serverTime.serverIso,
+          signedLocal: serverTime.serverLocal + ' (' + serverTime.serverTz + ')',
+          serverSignedText: serverSignedText,
           publicIp: state.publicIp,
           userAgent: ua,
           deviceSummary,
@@ -1937,8 +1953,8 @@
           ['Modalita di Sottoscrizione', meta.signatureMethod],
           ['Apertura Documento (ISO 8601)', meta.openedIso],
           ['Apertura Documento (Ora Locale IT)', meta.openedLocal],
-          ['Apposizione Firma (ISO 8601)', meta.signedIso],
-          ['Apposizione Firma (Ora Locale IT)', meta.signedLocal],
+          ['Riferimento Temporale di Sottoscrizione', meta.serverSignedText],
+          ['Riferimento Temporale Server (ISO 8601 UTC)', meta.signedIso],
           ['Indirizzo IP Pubblico', meta.publicIp],
           ['Dispositivo / Sistema / Browser', meta.deviceSummary],
           ['User-Agent Completo', meta.userAgent],
@@ -2164,12 +2180,12 @@
         dom.btnSubmitSignature.disabled = true;
       }
 
-      function showConfirmationScreen({ txUuid, signedAt, hashPre, hashPost, backendMessage }) {
+      function showConfirmationScreen({ txUuid, signedAtText, hashPre, hashPost, backendMessage }) {
         dom.signaturePanel.classList.add('hidden');
         dom.confirmationPanel.classList.remove('hidden');
 
         dom.confirmUuid.textContent = txUuid;
-        dom.confirmTimestamp.textContent = formatItalianDateTime(signedAt, true);
+        dom.confirmTimestamp.textContent = signedAtText || '';
         dom.confirmHashPre.textContent = hashPre;
         dom.confirmHashPost.textContent = hashPost;
         dom.confirmBackendStatus.textContent = backendMessage;
