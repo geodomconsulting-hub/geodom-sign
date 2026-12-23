@@ -502,6 +502,9 @@
             class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-geodom-navy font-medium focus:outline-none focus:ring-2 focus:ring-geodom-tech focus:border-geodom-tech transition"
             required
           />
+          <p id="signer-name-locked-note" class="hidden text-[11px] text-slate-500 mt-1.5 leading-snug">
+            Nominativo precompilato e bloccato dallo studio per garantire la corrispondenza con il Certificato di Audit Trail. Se sono presenti errori, contatta GEODOM Consulting prima di firmare.
+          </p>
         </div>
         <div>
           <label for="signer-phone" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
@@ -819,6 +822,7 @@
         isSubmitting: false,
         lastPoint: null,
         typedManuallyEdited: false,
+        lockedSignerName: '',
         publicIp: 'Non rilevabile (offline/bloccato)',
         lastClientMessage: '',
         adminPdfCache: {},
@@ -894,6 +898,7 @@
 
         signaturePanel: document.getElementById('signature-panel'),
         signerName: document.getElementById('signer-name'),
+        signerNameLockedNote: document.getElementById('signer-name-locked-note'),
         signerPhone: document.getElementById('signer-phone'),
         signerEmail: document.getElementById('signer-email'),
         tabBtnDraw: document.getElementById('tab-btn-draw'),
@@ -1636,9 +1641,19 @@
         initSignatureCanvas();
         detectPublicIpJsonp();
 
-        if (params.cliente) {
-          dom.signerName.value = params.cliente;
-          syncTypedSignature(params.cliente);
+        if (params.cliente && params.cliente.trim()) {
+          const lockedName = params.cliente.trim();
+          state.lockedSignerName = lockedName;
+          dom.signerName.value = lockedName;
+          dom.signerName.readOnly = true;
+          dom.signerName.disabled = true;
+          dom.signerName.classList.add('bg-slate-100', 'text-slate-600', 'cursor-not-allowed', 'select-none');
+          dom.signerNameLockedNote.classList.remove('hidden');
+
+          syncTypedSignature(lockedName);
+          dom.typedInput.readOnly = true;
+          dom.typedInput.disabled = true;
+          dom.typedInput.classList.add('bg-slate-100', 'text-slate-600', 'cursor-not-allowed', 'select-none');
         }
         if (params.tel) {
           dom.signerPhone.value = params.tel;
@@ -1969,7 +1984,7 @@
           return new Uint8Array(await blob.arrayBuffer());
         }
 
-        const text = dom.typedInput.value.trim();
+        const text = getEffectiveSignerName();
         const outCanvas = document.createElement('canvas');
         outCanvas.width = 900;
         outCanvas.height = 240;
@@ -2012,7 +2027,7 @@
         dom.submitErrorBox.classList.add('hidden');
         dom.submitErrorText.textContent = '';
 
-        const signerName = dom.signerName.value.trim();
+        const signerName = getEffectiveSignerName();
         const signerPhone = dom.signerPhone.value.trim();
         const signerEmail = dom.signerEmail.value.trim();
 
@@ -2140,6 +2155,10 @@
         }
       }
 
+      function getEffectiveSignerName() {
+        return state.lockedSignerName || dom.signerName.value.trim();
+      }
+
       function buildAuditMetadata(txUuid, hashPre, signerName, signerEmail, signerPhone, serverTime) {
         const ua = navigator.userAgent;
         const deviceSummary = parseUserAgentSummary(ua);
@@ -2151,7 +2170,7 @@
           const totalPoints = state.strokes.reduce((acc, s) => acc + s.length, 0);
           signatureMethodDesc = 'Firma Grafica Tracciata su Canvas HD (' + state.strokes.length + ' tratti, ' + totalPoints + ' punti vettoriali)';
         } else {
-          signatureMethodDesc = 'Firma Tipografica Digitata ("' + dom.typedInput.value.trim() + '")';
+          signatureMethodDesc = 'Firma Tipografica Digitata ("' + signerName + '")';
         }
 
         const serverSignedText =
@@ -2386,14 +2405,20 @@
         dom.btnClearCanvas.addEventListener('click', clearSignatureCanvas);
 
         dom.signerName.addEventListener('input', () => {
-          if (!state.typedManuallyEdited) {
-            syncTypedSignature(dom.signerName.value);
+          if (state.lockedSignerName) {
+            dom.signerName.value = state.lockedSignerName;
+            return;
           }
+          syncTypedSignature(dom.signerName.value);
           validateSubmitState();
         });
 
         dom.typedInput.addEventListener('input', () => {
-          state.typedManuallyEdited = true;
+          if (state.lockedSignerName) {
+            syncTypedSignature(state.lockedSignerName);
+            return;
+          }
+          dom.signerName.value = dom.typedInput.value;
           dom.typedPreview.textContent = dom.typedInput.value || '\u00A0';
           validateSubmitState();
         });
@@ -2404,7 +2429,7 @@
         dom.btnDownloadSigned.addEventListener('click', () => {
           if (state.signedPdfBytes) {
             const dateStr = formatFileDate(state.signedAt || new Date());
-            const cleanClient = (dom.signerName.value.trim() || 'Firmatario').replace(/[^a-zA-Z0-9_-]+/g, '_');
+            const cleanClient = (getEffectiveSignerName() || 'Firmatario').replace(/[^a-zA-Z0-9_-]+/g, '_');
             const outName = 'FIRMATO_' + dateStr + '_' + cleanClient + '_' + state.originalFileName;
             downloadBytesAsFile(state.signedPdfBytes, outName);
           }
@@ -2437,12 +2462,13 @@
       }
 
       function validateSubmitState() {
-        const hasName = dom.signerName.value.trim().length >= 2;
+        const effectiveName = getEffectiveSignerName();
+        const hasName = effectiveName.length >= 2;
         const hasConsent = dom.consentCheckbox.checked;
         const hasSignature =
           state.activeTab === 'draw'
             ? state.strokes.length > 0
-            : dom.typedInput.value.trim().length >= 2;
+            : effectiveName.length >= 2;
 
         dom.btnSubmitSignature.disabled = !(hasName && hasConsent && hasSignature && state.originalPdfBytes);
       }
