@@ -617,6 +617,12 @@
         </label>
       </div>
 
+      <!-- Riquadro Errore Visibile sopra il pulsante di firma -->
+      <div id="submit-error-box" class="hidden mb-4 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-xs sm:text-sm text-red-800 font-medium flex items-start gap-2.5" role="alert">
+        <svg class="w-5 h-5 text-red-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        <span id="submit-error-text"></span>
+      </div>
+
       <!-- Azione Primaria -->
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <p class="text-xs text-slate-500">
@@ -635,14 +641,14 @@
     </section>
 
     <!-- ==================== SCHERMATA DI CONFERMA POST-FIRMA ==================== -->
-    <section id="confirmation-panel" class="hidden bg-white rounded-xl border border-emerald-200 shadow-sm p-6 sm:p-8">
+    <section id="confirmation-panel" class="hidden bg-white rounded-2xl border border-emerald-200 shadow-md p-6 sm:p-10 my-4">
       <div class="flex flex-col items-center text-center max-w-2xl mx-auto">
-        <div class="w-16 h-16 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mb-4">
-          <svg class="w-9 h-9" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+        <div class="w-20 h-20 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mb-5 shadow-xs">
+          <svg class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
         </div>
-        <h2 class="text-2xl font-bold text-geodom-navy">Documento Firmato e Validato con Successo</h2>
-        <p class="text-sm text-slate-600 mt-2">
-          Il documento è stato sottoscritto elettronicamente e corredato dal Certificato di Tracciamento (Audit Trail) ai sensi del Regolamento (UE) 910/2014 (eIDAS).
+        <h2 class="text-2xl sm:text-3xl font-bold text-geodom-navy">Documento firmato correttamente</h2>
+        <p class="text-sm sm:text-base text-slate-600 mt-2.5">
+          Il documento è stato sottoscritto elettronicamente, registrato e archiviato in sicurezza con il Certificato di Tracciamento (Audit Trail) ai sensi del Regolamento (UE) 910/2014 (eIDAS).
         </p>
 
         <!-- Riepilogo Crittografico -->
@@ -797,6 +803,7 @@
         activeTab: 'draw',
         strokes: [],
         isDrawing: false,
+        isSubmitting: false,
         lastPoint: null,
         typedManuallyEdited: false,
         publicIp: 'Non rilevabile (offline/bloccato)',
@@ -889,6 +896,8 @@
         typedPreview: document.getElementById('typed-signature-preview'),
 
         consentCheckbox: document.getElementById('consent-checkbox'),
+        submitErrorBox: document.getElementById('submit-error-box'),
+        submitErrorText: document.getElementById('submit-error-text'),
         btnSubmitSignature: document.getElementById('btn-submit-signature'),
 
         confirmationPanel: document.getElementById('confirmation-panel'),
@@ -932,6 +941,7 @@
         }
         if (functionName === 'getServerTime') {
           const r = await fetch(CONFIG.BACKEND_URL + '?action=serverTime');
+          if (!r.ok) throw new Error('Errore server (' + r.status + ') durante la lettura orario.');
           return await r.json();
         }
         if (functionName === 'getSettings') {
@@ -954,6 +964,7 @@
             headers: { 'Content-Type': 'text/plain;charset=utf-8' },
             body: JSON.stringify(payload),
           });
+          if (!r.ok) throw new Error('Errore di rete (' + r.status + ') durante il salvataggio.');
           return await r.json();
         }
         if (functionName === 'uploadPendingPdf') {
@@ -1965,8 +1976,22 @@
       // ======================================================================
       // MOTORE PDF, SHA-256 & CERTIFICATO DI AUDIT TRAIL
       // ======================================================================
+      const SUBMIT_BTN_DEFAULT_HTML =
+        '<svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>' +
+        '<span>Conferma, Firma e Invia Documento</span>';
+
+      const SUBMIT_BTN_LOADING_HTML =
+        '<svg class="w-5 h-5 text-white animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path></svg>' +
+        '<span>Invio e generazione PDF in corso...</span>';
+
       async function handleConfirmAndSign() {
-        if (dom.btnSubmitSignature.disabled) return;
+        if (dom.btnSubmitSignature.disabled || state.isSubmitting) return;
+
+        state.isSubmitting = true;
+        dom.btnSubmitSignature.disabled = true;
+        dom.btnSubmitSignature.innerHTML = SUBMIT_BTN_LOADING_HTML;
+        dom.submitErrorBox.classList.add('hidden');
+        dom.submitErrorText.textContent = '';
 
         const signerName = dom.signerName.value.trim();
         const signerPhone = dom.signerPhone.value.trim();
@@ -2079,7 +2104,13 @@
           });
         } catch (err) {
           console.error('Errore durante la firma PDF:', err);
-          showBanner('error', 'Errore durante la generazione del documento firmato: ' + err.message);
+          const msg = (err && err.message) ? err.message : "Errore imprevisto durante la firma o l'invio.";
+          dom.submitErrorText.textContent = 'Errore: ' + msg;
+          dom.submitErrorBox.classList.remove('hidden');
+          dom.submitErrorBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          state.isSubmitting = false;
+          dom.btnSubmitSignature.innerHTML = SUBMIT_BTN_DEFAULT_HTML;
+          validateSubmitState();
         } finally {
           hideProcessing();
         }
@@ -2398,7 +2429,18 @@
       }
 
       function showConfirmationScreen({ txUuid, signedAtText, hashPre, hashPost, backendMessage }) {
+        state.isSubmitting = false;
+
+        // Nasconde completamente il visualizzatore PDF e il pannello di firma
+        dom.pdfViewerSection.style.display = 'none';
+        dom.pdfViewerSection.classList.add('hidden');
+        dom.signaturePanel.style.display = 'none';
         dom.signaturePanel.classList.add('hidden');
+        dom.readingProgressTrack.classList.add('hidden');
+        dom.btnDownloadDraft.classList.add('hidden');
+
+        // Mostra la schermata di successo a tutto schermo
+        dom.confirmationPanel.style.display = 'block';
         dom.confirmationPanel.classList.remove('hidden');
 
         dom.confirmUuid.textContent = txUuid;
@@ -2412,7 +2454,7 @@
         dom.docStatusBadge.innerHTML =
           '<span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span> Firmato elettronicamente';
 
-        dom.confirmationPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
       }
 
       // ======================================================================
