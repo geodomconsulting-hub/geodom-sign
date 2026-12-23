@@ -685,6 +685,19 @@
       </div>
     </section>
 
+    <!-- ==================== SCHERMATA DOCUMENTO GIÀ FIRMATO ==================== -->
+    <section id="already-signed-panel" class="hidden bg-white rounded-2xl border border-emerald-200 shadow-md p-6 sm:p-10 my-4">
+      <div class="flex flex-col items-center text-center max-w-xl mx-auto">
+        <div class="w-20 h-20 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mb-5 shadow-xs">
+          <svg class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+        </div>
+        <h2 class="text-2xl sm:text-3xl font-bold text-geodom-navy">Documento già firmato correttamente</h2>
+        <p id="already-signed-subtitle" class="text-sm sm:text-base text-slate-600 mt-3 leading-relaxed">
+          Questo documento è già stato sottoscritto e archiviato. Non è necessaria alcuna ulteriore operazione.
+        </p>
+      </div>
+    </section>
+
   </main>
 
   <!-- ==================== FOOTER ISTITUZIONALE ==================== -->
@@ -901,6 +914,8 @@
         btnSubmitSignature: document.getElementById('btn-submit-signature'),
 
         confirmationPanel: document.getElementById('confirmation-panel'),
+        alreadySignedPanel: document.getElementById('already-signed-panel'),
+        alreadySignedSubtitle: document.getElementById('already-signed-subtitle'),
         confirmUuid: document.getElementById('confirm-uuid'),
         confirmTimestamp: document.getElementById('confirm-timestamp'),
         confirmHashPre: document.getElementById('confirm-hash-pre'),
@@ -1634,8 +1649,12 @@
 
         try {
           const data = await runGas('getDocumentByFileId', state.fileId);
+          if (data && data.status === 'already_signed') {
+            showAlreadySignedScreen(data.signedAt);
+            return;
+          }
           if (!data || !data.success) {
-            throw new Error((data && data.error) || 'Documento non trovato o non accessibile.');
+            throw new Error((data && (data.error || data.message)) || 'Documento non trovato o non accessibile.');
           }
 
           state.originalFileName = data.fileName || 'Documento.pdf';
@@ -2091,8 +2110,13 @@
             signedPdfBase64: uint8ArrayToBase64(finalPdfBytes),
           });
 
+          if (resp && resp.status === 'already_signed') {
+            showAlreadySignedScreen(resp.signedAt);
+            return;
+          }
+
           if (!resp || !resp.success) {
-            throw new Error((resp && resp.error) || 'Errore durante il salvataggio su Google Drive.');
+            throw new Error((resp && (resp.error || resp.message)) || 'Errore durante il salvataggio su Google Drive.');
           }
 
           showConfirmationScreen({
@@ -2426,6 +2450,34 @@
       function disableSigningForm() {
         dom.signaturePanel.classList.add('opacity-50', 'pointer-events-none');
         dom.btnSubmitSignature.disabled = true;
+      }
+
+      function showAlreadySignedScreen(signedAt) {
+        state.isSubmitting = false;
+        dom.pdfViewerSection.style.display = 'none';
+        dom.pdfViewerSection.classList.add('hidden');
+        dom.signaturePanel.style.display = 'none';
+        dom.signaturePanel.classList.add('hidden');
+        dom.readingProgressTrack.classList.add('hidden');
+        dom.btnDownloadDraft.classList.add('hidden');
+        dom.confirmationPanel.classList.add('hidden');
+
+        if (signedAt) {
+          dom.alreadySignedSubtitle.textContent =
+            'Questo documento è già stato sottoscritto e archiviato in data ' + signedAt + '. Non è necessaria alcuna ulteriore operazione.';
+        } else {
+          dom.alreadySignedSubtitle.textContent =
+            'Questo documento è già stato sottoscritto e archiviato. Non è necessaria alcuna ulteriore operazione.';
+        }
+
+        dom.docStatusBadge.className =
+          'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200';
+        dom.docStatusBadge.innerHTML =
+          '<span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span> Firmato elettronicamente';
+
+        dom.alreadySignedPanel.style.display = 'block';
+        dom.alreadySignedPanel.classList.remove('hidden');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
       }
 
       function showConfirmationScreen({ txUuid, signedAtText, hashPre, hashPost, backendMessage }) {
