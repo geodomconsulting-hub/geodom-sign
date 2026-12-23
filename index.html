@@ -227,14 +227,25 @@
             Seleziona un PDF dalla cartella Google Drive <strong>Documenti da firmare</strong> e genera il link personalizzato da inviare al cliente.
           </p>
         </div>
-        <button
-          id="btn-refresh-docs"
-          type="button"
-          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-geodom-navy hover:bg-slate-50 transition self-start sm:self-auto shrink-0"
-        >
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-          Aggiorna elenco
-        </button>
+        <div class="flex items-center gap-2 self-start sm:self-auto shrink-0">
+          <button
+            id="btn-refresh-docs"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-geodom-navy hover:bg-slate-50 transition"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+            Aggiorna elenco
+          </button>
+          <button
+            id="btn-open-settings"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-300 bg-slate-50 text-geodom-navy hover:bg-slate-100 transition"
+            title="Configura le cartelle Google Drive"
+          >
+            <svg class="w-4 h-4 text-geodom-navy" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+            Impostazioni
+          </button>
+        </div>
       </div>
 
       <div class="space-y-5">
@@ -678,6 +689,64 @@
     </div>
   </div>
 
+  <!-- Modale Impostazioni Cartelle Google Drive -->
+  <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full border border-slate-200 overflow-hidden">
+      <div class="bg-geodom-navy px-6 py-4 flex items-center justify-between border-b-4 border-red-600">
+        <div>
+          <h3 id="settings-modal-title" class="text-base font-bold text-white">Impostazioni Cartelle Google Drive</h3>
+          <p class="text-xs text-slate-300 mt-0.5">Configurazione cloud salvata su Google Apps Script</p>
+        </div>
+        <button id="btn-close-settings-x" type="button" class="text-slate-300 hover:text-white p-1 rounded-lg transition" aria-label="Chiudi">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="p-6 space-y-5">
+        <p class="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2.5">
+          Puoi incollare direttamente l'indirizzo web della cartella di Google Drive oppure il solo ID.
+        </p>
+
+        <div>
+          <label for="settings-to-sign-input" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+            Cartella Documenti da Firmare (Link o ID Google Drive)
+          </label>
+          <input
+            id="settings-to-sign-input"
+            type="text"
+            placeholder="https://drive.google.com/drive/folders/... oppure ID cartella"
+            class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-xs font-mono text-geodom-navy focus:outline-none focus:ring-2 focus:ring-geodom-tech"
+          />
+          <p id="settings-to-sign-name" class="text-xs text-slate-500 mt-1.5"></p>
+        </div>
+
+        <div>
+          <label for="settings-signed-input" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+            Cartella Documenti Firmati (Link o ID Google Drive)
+          </label>
+          <input
+            id="settings-signed-input"
+            type="text"
+            placeholder="https://drive.google.com/drive/folders/... oppure ID cartella"
+            class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-xs font-mono text-geodom-navy focus:outline-none focus:ring-2 focus:ring-geodom-tech"
+          />
+          <p id="settings-signed-name" class="text-xs text-slate-500 mt-1.5"></p>
+        </div>
+
+        <div id="settings-status" class="hidden rounded-lg px-3.5 py-2.5 text-xs font-medium border"></div>
+      </div>
+
+      <div class="bg-slate-50 px-6 py-4 border-t border-slate-200 flex items-center justify-end gap-2.5">
+        <button id="btn-close-settings" type="button" class="px-4 py-2 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-geodom-slate hover:bg-slate-100 transition">
+          Chiudi
+        </button>
+        <button id="btn-save-settings" type="button" class="px-5 py-2 rounded-lg text-xs font-bold text-white bg-geodom-navy hover:bg-slate-800 transition shadow-xs">
+          Salva Impostazioni
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- ==================== LOGICA APPLICATIVA UNIFICATA ==================== -->
   <script>
     (function () {
@@ -751,6 +820,16 @@
         adminFileInput: document.getElementById('admin-file-input'),
         adminUploadStatus: document.getElementById('admin-upload-status'),
         btnRefreshDocs: document.getElementById('btn-refresh-docs'),
+        btnOpenSettings: document.getElementById('btn-open-settings'),
+        settingsModal: document.getElementById('settings-modal'),
+        btnCloseSettingsX: document.getElementById('btn-close-settings-x'),
+        btnCloseSettings: document.getElementById('btn-close-settings'),
+        btnSaveSettings: document.getElementById('btn-save-settings'),
+        settingsToSignInput: document.getElementById('settings-to-sign-input'),
+        settingsToSignName: document.getElementById('settings-to-sign-name'),
+        settingsSignedInput: document.getElementById('settings-signed-input'),
+        settingsSignedName: document.getElementById('settings-signed-name'),
+        settingsStatus: document.getElementById('settings-status'),
         adminPdfSelect: document.getElementById('admin-pdf-select'),
         adminPdfCount: document.getElementById('admin-pdf-count'),
         adminDetectStatus: document.getElementById('admin-detect-status'),
@@ -843,6 +922,19 @@
         }
         if (functionName === 'getServerTime') {
           const r = await fetch(CONFIG.BACKEND_URL + '?action=serverTime');
+          return await r.json();
+        }
+        if (functionName === 'getSettings') {
+          const r = await fetch(CONFIG.BACKEND_URL + '?action=getSettings');
+          return await r.json();
+        }
+        if (functionName === 'saveSettings') {
+          const payload = { action: 'saveSettings', toSignInput: args[0] || '', signedInput: args[1] || '' };
+          const r = await fetch(CONFIG.BACKEND_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(payload),
+          });
           return await r.json();
         }
         if (functionName === 'submitSignedPdf') {
@@ -938,6 +1030,10 @@
         dom.studioAdminPanel.classList.remove('hidden');
 
         dom.btnRefreshDocs.addEventListener('click', () => loadPendingDocumentsList());
+        dom.btnOpenSettings.addEventListener('click', openSettingsModal);
+        dom.btnCloseSettingsX.addEventListener('click', closeSettingsModal);
+        dom.btnCloseSettings.addEventListener('click', closeSettingsModal);
+        dom.btnSaveSettings.addEventListener('click', handleSaveSettings);
         initAdminDropzone();
         dom.adminPdfSelect.addEventListener('change', () => {
           validateAdminForm();
@@ -960,6 +1056,76 @@
         dom.adminMessagePreview.addEventListener('input', syncWhatsappFromPreview);
 
         await loadPendingDocumentsList();
+      }
+
+      async function openSettingsModal() {
+        dom.settingsModal.classList.remove('hidden');
+        dom.settingsStatus.classList.add('hidden');
+        dom.settingsToSignName.textContent = 'Lettura configurazione attuale in corso...';
+        dom.settingsSignedName.textContent = 'Lettura configurazione attuale in corso...';
+        dom.btnSaveSettings.disabled = true;
+
+        try {
+          const resp = await runGas('getSettings');
+          if (!resp || !resp.success) {
+            throw new Error((resp && resp.error) || 'Impossibile leggere le impostazioni.');
+          }
+          dom.settingsToSignInput.value = resp.toSignId || '';
+          dom.settingsSignedInput.value = resp.signedId || '';
+          dom.settingsToSignName.textContent = resp.toSignName
+            ? 'Cartella collegata: ' + resp.toSignName
+            : 'Nessuna cartella valida attualmente collegata.';
+          dom.settingsSignedName.textContent = resp.signedName
+            ? 'Cartella collegata: ' + resp.signedName
+            : 'Nessuna cartella valida attualmente collegata.';
+        } catch (err) {
+          dom.settingsToSignName.textContent = '';
+          dom.settingsSignedName.textContent = '';
+          showSettingsStatus('error', err.message);
+        } finally {
+          dom.btnSaveSettings.disabled = false;
+        }
+      }
+
+      function closeSettingsModal() {
+        dom.settingsModal.classList.add('hidden');
+      }
+
+      async function handleSaveSettings() {
+        const toSignVal = dom.settingsToSignInput.value.trim();
+        const signedVal = dom.settingsSignedInput.value.trim();
+        dom.btnSaveSettings.disabled = true;
+        showSettingsStatus('info', 'Verifica accesso alle cartelle su Google Drive e salvataggio...');
+
+        try {
+          const resp = await runGas('saveSettings', toSignVal, signedVal);
+          if (!resp || !resp.success) {
+            throw new Error((resp && resp.error) || 'Errore durante il salvataggio delle impostazioni.');
+          }
+
+          dom.settingsToSignInput.value = resp.toSignId;
+          dom.settingsSignedInput.value = resp.signedId;
+          dom.settingsToSignName.textContent = 'Cartella collegata: ' + resp.toSignName;
+          dom.settingsSignedName.textContent = 'Cartella collegata: ' + resp.signedName;
+          showSettingsStatus('success', 'Impostazioni salvate nel cloud Google!');
+
+          await loadPendingDocumentsList();
+        } catch (err) {
+          showSettingsStatus('error', err.message);
+        } finally {
+          dom.btnSaveSettings.disabled = false;
+        }
+      }
+
+      function showSettingsStatus(type, msg) {
+        dom.settingsStatus.classList.remove('hidden');
+        dom.settingsStatus.textContent = msg;
+        const map = {
+          info: 'rounded-lg px-3.5 py-2.5 text-xs font-medium border bg-sky-50 border-sky-200 text-sky-900',
+          success: 'rounded-lg px-3.5 py-2.5 text-xs font-medium border bg-emerald-50 border-emerald-200 text-emerald-800',
+          error: 'rounded-lg px-3.5 py-2.5 text-xs font-medium border bg-red-50 border-red-200 text-red-800',
+        };
+        dom.settingsStatus.className = map[type] || map.info;
       }
 
       function initAdminDropzone() {
