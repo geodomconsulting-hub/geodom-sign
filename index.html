@@ -383,9 +383,9 @@
               Trascina il riquadro <strong>AREA FIRMA</strong> oppure clicca su un punto qualsiasi della pagina per posizionare il timbro.
             </p>
 
-            <div class="overflow-auto max-h-[540px] bg-slate-200/80 rounded-lg p-3 flex justify-center">
-              <div id="admin-preview-stage" class="relative inline-block shadow-md bg-white select-none cursor-crosshair">
-                <canvas id="admin-preview-canvas" class="block max-w-full h-auto"></canvas>
+            <div class="bg-slate-200/80 rounded-lg p-3">
+              <div id="admin-preview-stage" class="shadow-md bg-white select-none cursor-crosshair" style="position: relative; display: inline-block; width: 100%; height: auto;">
+                <canvas id="admin-preview-canvas" class="block w-full h-auto"></canvas>
                 <div
                   id="admin-sig-overlay"
                   class="absolute border-2 border-dashed border-red-600 bg-red-500/15 rounded-xs flex flex-col items-center justify-center cursor-move touch-none select-none shadow-xs"
@@ -1626,11 +1626,15 @@
 
         dom.adminSigOverlay.addEventListener('pointermove', (e) => {
           if (!dragging) return;
-          const stageRect = dom.adminPreviewStage.getBoundingClientRect();
-          if (!stageRect.width || !stageRect.height) return;
-          const xPx = e.clientX - stageRect.left - dragOffsetX;
-          const yPx = e.clientY - stageRect.top - dragOffsetY;
-          setCustomPlacementFromPixels(xPx, yPx, stageRect.width, stageRect.height);
+          const rect = dom.adminPreviewCanvas.getBoundingClientRect();
+          const boxRect = dom.adminSigOverlay.getBoundingClientRect();
+          if (!rect.width || !rect.height) return;
+
+          const maxX = Math.max(0, rect.width - boxRect.width);
+          const maxY = Math.max(0, rect.height - boxRect.height);
+          const newX = Math.max(0, Math.min(maxX, e.clientX - rect.left - dragOffsetX));
+          const newY = Math.max(0, Math.min(maxY, e.clientY - rect.top - dragOffsetY));
+          setCustomPlacementFromPixels(newX, newY, rect.width, rect.height);
         });
 
         const stopDrag = () => { dragging = false; };
@@ -1639,13 +1643,15 @@
 
         dom.adminPreviewStage.addEventListener('click', (e) => {
           if (e.target === dom.adminSigOverlay) return;
-          const stageRect = dom.adminPreviewStage.getBoundingClientRect();
-          if (!stageRect.width || !stageRect.height) return;
-          const boxW = (state.adminPlacement.wPct / 100) * stageRect.width;
-          const boxH = (state.adminPlacement.hPct / 100) * stageRect.height;
-          const xPx = e.clientX - stageRect.left - boxW / 2;
-          const yPx = e.clientY - stageRect.top - boxH / 2;
-          setCustomPlacementFromPixels(xPx, yPx, stageRect.width, stageRect.height);
+          const rect = dom.adminPreviewCanvas.getBoundingClientRect();
+          const boxRect = dom.adminSigOverlay.getBoundingClientRect();
+          if (!rect.width || !rect.height) return;
+
+          const maxX = Math.max(0, rect.width - boxRect.width);
+          const maxY = Math.max(0, rect.height - boxRect.height);
+          const newX = Math.max(0, Math.min(maxX, e.clientX - rect.left - boxRect.width / 2));
+          const newY = Math.max(0, Math.min(maxY, e.clientY - rect.top - boxRect.height / 2));
+          setCustomPlacementFromPixels(newX, newY, rect.width, rect.height);
         });
       }
 
@@ -1712,16 +1718,11 @@
         updateOverlayBoxVisual(baseViewport.width, baseViewport.height);
       }
 
-      function setCustomPlacementFromPixels(xPx, yPx, stageW, stageH) {
-        const wPct = state.adminPlacement.wPct;
-        const hPct = state.adminPlacement.hPct;
-        const rawXPct = (xPx / stageW) * 100;
-        const rawYPct = (yPx / stageH) * 100;
-
+      function setCustomPlacementFromPixels(newX, newY, canvasW, canvasH) {
         state.adminPlacement.custom = true;
         state.adminPlacement.page = state.adminPreviewPage;
-        state.adminPlacement.xPct = Math.max(0, Math.min(100 - wPct, rawXPct));
-        state.adminPlacement.yPct = Math.max(0, Math.min(100 - hPct, rawYPct));
+        state.adminPlacement.xPct = (newX / canvasW) * 100;
+        state.adminPlacement.yPct = (newY / canvasH) * 100;
 
         updateOverlayBoxVisual();
       }
