@@ -344,6 +344,60 @@
           />
         </div>
 
+        <!-- Selettore Visivo Posizione Firma sul Documento -->
+        <div id="admin-placement-section" class="hidden rounded-xl border border-slate-200 bg-slate-50/70 overflow-hidden">
+          <div class="px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 bg-white border-b border-slate-200">
+            <div>
+              <span class="text-xs font-bold uppercase tracking-wider text-geodom-navy block">Posizione Timbro / Firma</span>
+              <span id="admin-placement-summary" class="text-xs text-slate-500">Default: ultima pagina, in basso a destra</span>
+            </div>
+            <button
+              id="btn-toggle-placement"
+              type="button"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold border border-geodom-navy bg-white text-geodom-navy hover:bg-slate-50 transition self-start sm:self-auto"
+            >
+              <svg class="w-4 h-4 text-geodom-tech" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5M7.188 2.239l.777 2.897M5.136 7.965l-2.898-.777M13.95 4.05l-2.122 2.122m-5.657 5.656l-2.12 2.122"/></svg>
+              <span id="btn-toggle-placement-label">Scegli posizione firma sul documento</span>
+            </button>
+          </div>
+
+          <div id="admin-placement-body" class="hidden p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5">
+                <button id="btn-admin-prev-page" type="button" class="px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-semibold text-geodom-slate hover:bg-slate-100 disabled:opacity-40">
+                  &larr; Pagina precedente
+                </button>
+                <span class="text-xs font-medium text-geodom-slate px-1.5">
+                  Pagina <strong id="admin-preview-page-num" class="text-geodom-navy">1</strong> di <strong id="admin-preview-page-count" class="text-geodom-navy">1</strong>
+                </span>
+                <button id="btn-admin-next-page" type="button" class="px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-semibold text-geodom-slate hover:bg-slate-100 disabled:opacity-40">
+                  Pagina successiva &rarr;
+                </button>
+              </div>
+              <button id="btn-reset-placement" type="button" class="px-3 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-semibold text-geodom-navy hover:bg-slate-100">
+                Ripristina posizione default (in basso a destra)
+              </button>
+            </div>
+
+            <p class="text-[11px] text-slate-500">
+              Trascina il riquadro <strong>AREA FIRMA</strong> oppure clicca su un punto qualsiasi della pagina per posizionare il timbro.
+            </p>
+
+            <div class="overflow-auto max-h-[540px] bg-slate-200/80 rounded-lg p-3 flex justify-center">
+              <div id="admin-preview-stage" class="relative inline-block shadow-md bg-white select-none cursor-crosshair">
+                <canvas id="admin-preview-canvas" class="block max-w-full h-auto"></canvas>
+                <div
+                  id="admin-sig-overlay"
+                  class="absolute border-2 border-dashed border-red-600 bg-red-500/15 rounded-xs flex flex-col items-center justify-center cursor-move touch-none select-none shadow-xs"
+                  style="left: 60%; top: 82%; width: 31%; height: 9%;"
+                >
+                  <span class="text-[10px] sm:text-xs font-bold tracking-wider text-red-700 bg-white/85 px-1.5 py-0.5 rounded pointer-events-none">AREA FIRMA</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- Pulsante Genera e Copia Link -->
         <div class="pt-2">
           <button
@@ -826,6 +880,14 @@
         publicIp: 'Non rilevabile (offline/bloccato)',
         lastClientMessage: '',
         adminPdfCache: {},
+        adminPdfBytesCache: {},
+        adminPreviewPdf: null,
+        adminPreviewPage: 1,
+        adminPreviewTotal: 1,
+        adminPlacement: { custom: false, page: null, xPct: null, yPct: null, wPct: 31.08, hPct: 9.26 },
+        sigPage: null,
+        sigX: null,
+        sigY: null,
       };
 
       // ======================================================================
@@ -871,6 +933,19 @@
         adminClientPhone: document.getElementById('admin-client-phone'),
         adminClientEmail: document.getElementById('admin-client-email'),
         adminDocTitle: document.getElementById('admin-doc-title'),
+        adminPlacementSection: document.getElementById('admin-placement-section'),
+        adminPlacementSummary: document.getElementById('admin-placement-summary'),
+        btnTogglePlacement: document.getElementById('btn-toggle-placement'),
+        btnTogglePlacementLabel: document.getElementById('btn-toggle-placement-label'),
+        adminPlacementBody: document.getElementById('admin-placement-body'),
+        btnAdminPrevPage: document.getElementById('btn-admin-prev-page'),
+        btnAdminNextPage: document.getElementById('btn-admin-next-page'),
+        adminPreviewPageNum: document.getElementById('admin-preview-page-num'),
+        adminPreviewPageCount: document.getElementById('admin-preview-page-count'),
+        btnResetPlacement: document.getElementById('btn-reset-placement'),
+        adminPreviewStage: document.getElementById('admin-preview-stage'),
+        adminPreviewCanvas: document.getElementById('admin-preview-canvas'),
+        adminSigOverlay: document.getElementById('admin-sig-overlay'),
         btnGenerateLink: document.getElementById('btn-generate-link'),
         adminResultBox: document.getElementById('admin-result-box'),
         adminCopyFeedback: document.getElementById('admin-copy-feedback'),
@@ -1010,6 +1085,9 @@
             tel: urlParams.get('tel') || urlParams.get('telefono') || urlParams.get('phone') || '',
             email: urlParams.get('email') || '',
             date: urlParams.get('date') || '',
+            sigPage: urlParams.get('sigPage') || '',
+            sigX: urlParams.get('sigX') || '',
+            sigY: urlParams.get('sigY') || '',
           };
 
           if (typeof google !== 'undefined' && google.script && google.script.url && google.script.url.getLocation) {
@@ -1024,6 +1102,9 @@
                   tel: p.tel || p.telefono || p.phone || fallback.tel,
                   email: p.email || fallback.email,
                   date: p.date || fallback.date,
+                  sigPage: p.sigPage || fallback.sigPage,
+                  sigX: p.sigX || fallback.sigX,
+                  sigY: p.sigY || fallback.sigY,
                 });
               });
               return;
@@ -1096,6 +1177,7 @@
         dom.btnCopyClientMessage.addEventListener('click', handleCopyClientMessage);
         dom.adminMessageType.addEventListener('change', updateAdminMessagePreview);
         dom.adminMessagePreview.addEventListener('input', syncWhatsappFromPreview);
+        initAdminPlacementControls();
 
         await loadPendingDocumentsList();
       }
@@ -1230,6 +1312,7 @@
           }
 
           state.adminPdfCache[resp.fileId] = detected;
+          state.adminPdfBytesCache[resp.fileId] = bytes;
           dom.adminUploadStatus.className = 'text-xs font-semibold mt-2 text-emerald-700';
           dom.adminUploadStatus.textContent = 'File "' + resp.fileName + '" salvato in "Documenti da firmare"!';
 
@@ -1309,8 +1392,13 @@
 
         if (!fileId) {
           dom.adminDetectStatus.classList.add('hidden');
+          dom.adminPlacementSection.classList.add('hidden');
           return;
         }
+
+        dom.adminPlacementSection.classList.remove('hidden');
+        state.adminPreviewPdf = null;
+        resetAdminPlacement();
 
         dom.adminDetectStatus.classList.remove('hidden');
         dom.adminDetectStatus.className = 'text-xs mt-1 font-medium text-geodom-tech';
@@ -1318,15 +1406,20 @@
 
         try {
           let detected = state.adminPdfCache[fileId];
-          if (!detected) {
+          if (!detected || !state.adminPdfBytesCache[fileId]) {
             const resp = await runGas('getDocumentByFileId', fileId);
             if (resp && resp.success && resp.pdfBase64) {
               const bytes = base64ToUint8Array(resp.pdfBase64);
+              state.adminPdfBytesCache[fileId] = bytes;
               detected = await extractRecipientFromPdfBytes(bytes, resp.fileName || rawFileName);
               state.adminPdfCache[fileId] = detected;
             } else {
               detected = extractRecipientFromFileName(rawFileName);
             }
+          }
+
+          if (!dom.adminPlacementBody.classList.contains('hidden')) {
+            await openAdminPlacementPreview();
           }
 
           // Se l'utente nel frattempo ha cambiato selezione, ignora
@@ -1482,6 +1575,189 @@
         return res;
       }
 
+      function initAdminPlacementControls() {
+        dom.btnTogglePlacement.addEventListener('click', async () => {
+          const isHidden = dom.adminPlacementBody.classList.contains('hidden');
+          if (isHidden) {
+            dom.adminPlacementBody.classList.remove('hidden');
+            dom.btnTogglePlacementLabel.textContent = 'Nascondi anteprima posizione';
+            await openAdminPlacementPreview();
+          } else {
+            dom.adminPlacementBody.classList.add('hidden');
+            dom.btnTogglePlacementLabel.textContent = 'Scegli posizione firma sul documento';
+          }
+        });
+
+        dom.btnAdminPrevPage.addEventListener('click', async () => {
+          if (state.adminPreviewPage > 1) {
+            state.adminPreviewPage--;
+            await renderAdminPlacementPage();
+          }
+        });
+
+        dom.btnAdminNextPage.addEventListener('click', async () => {
+          if (state.adminPreviewPage < state.adminPreviewTotal) {
+            state.adminPreviewPage++;
+            await renderAdminPlacementPage();
+          }
+        });
+
+        dom.btnResetPlacement.addEventListener('click', () => {
+          resetAdminPlacement();
+          if (state.adminPreviewPdf) {
+            state.adminPreviewPage = state.adminPreviewTotal;
+            renderAdminPlacementPage();
+          }
+        });
+
+        // Trascinamento riquadro AREA FIRMA e click su qualsiasi punto della pagina
+        let dragging = false;
+        let dragOffsetX = 0;
+        let dragOffsetY = 0;
+
+        dom.adminSigOverlay.addEventListener('pointerdown', (e) => {
+          e.stopPropagation();
+          dragging = true;
+          dom.adminSigOverlay.setPointerCapture(e.pointerId);
+          const ovRect = dom.adminSigOverlay.getBoundingClientRect();
+          dragOffsetX = e.clientX - ovRect.left;
+          dragOffsetY = e.clientY - ovRect.top;
+        });
+
+        dom.adminSigOverlay.addEventListener('pointermove', (e) => {
+          if (!dragging) return;
+          const stageRect = dom.adminPreviewStage.getBoundingClientRect();
+          if (!stageRect.width || !stageRect.height) return;
+          const xPx = e.clientX - stageRect.left - dragOffsetX;
+          const yPx = e.clientY - stageRect.top - dragOffsetY;
+          setCustomPlacementFromPixels(xPx, yPx, stageRect.width, stageRect.height);
+        });
+
+        const stopDrag = () => { dragging = false; };
+        dom.adminSigOverlay.addEventListener('pointerup', stopDrag);
+        dom.adminSigOverlay.addEventListener('pointercancel', stopDrag);
+
+        dom.adminPreviewStage.addEventListener('click', (e) => {
+          if (e.target === dom.adminSigOverlay) return;
+          const stageRect = dom.adminPreviewStage.getBoundingClientRect();
+          if (!stageRect.width || !stageRect.height) return;
+          const boxW = (state.adminPlacement.wPct / 100) * stageRect.width;
+          const boxH = (state.adminPlacement.hPct / 100) * stageRect.height;
+          const xPx = e.clientX - stageRect.left - boxW / 2;
+          const yPx = e.clientY - stageRect.top - boxH / 2;
+          setCustomPlacementFromPixels(xPx, yPx, stageRect.width, stageRect.height);
+        });
+      }
+
+      async function openAdminPlacementPreview() {
+        const fileId = dom.adminPdfSelect.value;
+        if (!fileId || !window.pdfjsLib) return;
+
+        let bytes = state.adminPdfBytesCache[fileId];
+        if (!bytes) {
+          const resp = await runGas('getDocumentByFileId', fileId);
+          if (!resp || !resp.success || !resp.pdfBase64) return;
+          bytes = base64ToUint8Array(resp.pdfBase64);
+          state.adminPdfBytesCache[fileId] = bytes;
+        }
+
+        if (!state.adminPreviewPdf) {
+          const task = window.pdfjsLib.getDocument({
+            data: bytes.slice(),
+            disableWorker: isGasEnvironment(),
+          });
+          state.adminPreviewPdf = await task.promise;
+          state.adminPreviewTotal = state.adminPreviewPdf.numPages;
+          state.adminPreviewPage = state.adminPlacement.custom && state.adminPlacement.page
+            ? Math.min(state.adminPlacement.page, state.adminPreviewTotal)
+            : state.adminPreviewTotal;
+        }
+
+        await renderAdminPlacementPage();
+      }
+
+      async function renderAdminPlacementPage() {
+        if (!state.adminPreviewPdf) return;
+        const page = await state.adminPreviewPdf.getPage(state.adminPreviewPage);
+        const baseViewport = page.getViewport({ scale: 1 });
+        const targetWidth = Math.min(620, Math.max(300, dom.adminPlacementBody.clientWidth - 40));
+        const scale = targetWidth / baseViewport.width;
+        const viewport = page.getViewport({ scale: scale });
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        const canvas = dom.adminPreviewCanvas;
+        const ctx = canvas.getContext('2d', { alpha: false });
+        canvas.width = Math.floor(viewport.width * dpr);
+        canvas.height = Math.floor(viewport.height * dpr);
+        canvas.style.width = Math.floor(viewport.width) + 'px';
+        canvas.style.height = Math.floor(viewport.height) + 'px';
+
+        await page.render({
+          canvasContext: ctx,
+          viewport: viewport,
+          transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null,
+        }).promise;
+
+        // Calcola proporzioni reali del timbro finale sulla pagina PDF
+        const box = CONFIG.SIGNATURE_BOX;
+        const totalBoxH = box.height + 16;
+        state.adminPlacement.wPct = (box.width / baseViewport.width) * 100;
+        state.adminPlacement.hPct = (totalBoxH / baseViewport.height) * 100;
+
+        dom.adminPreviewPageNum.textContent = state.adminPreviewPage;
+        dom.adminPreviewPageCount.textContent = state.adminPreviewTotal;
+        dom.btnAdminPrevPage.disabled = state.adminPreviewPage <= 1;
+        dom.btnAdminNextPage.disabled = state.adminPreviewPage >= state.adminPreviewTotal;
+
+        updateOverlayBoxVisual(baseViewport.width, baseViewport.height);
+      }
+
+      function setCustomPlacementFromPixels(xPx, yPx, stageW, stageH) {
+        const wPct = state.adminPlacement.wPct;
+        const hPct = state.adminPlacement.hPct;
+        const rawXPct = (xPx / stageW) * 100;
+        const rawYPct = (yPx / stageH) * 100;
+
+        state.adminPlacement.custom = true;
+        state.adminPlacement.page = state.adminPreviewPage;
+        state.adminPlacement.xPct = Math.max(0, Math.min(100 - wPct, rawXPct));
+        state.adminPlacement.yPct = Math.max(0, Math.min(100 - hPct, rawYPct));
+
+        updateOverlayBoxVisual();
+      }
+
+      function resetAdminPlacement() {
+        state.adminPlacement.custom = false;
+        state.adminPlacement.page = null;
+        state.adminPlacement.xPct = null;
+        state.adminPlacement.yPct = null;
+        updateOverlayBoxVisual();
+      }
+
+      function updateOverlayBoxVisual(pageWidthPt, pageHeightPt) {
+        const wPct = state.adminPlacement.wPct;
+        const hPct = state.adminPlacement.hPct;
+        dom.adminSigOverlay.style.width = wPct.toFixed(2) + '%';
+        dom.adminSigOverlay.style.height = hPct.toFixed(2) + '%';
+
+        if (state.adminPlacement.custom && state.adminPlacement.xPct !== null && state.adminPlacement.yPct !== null) {
+          dom.adminSigOverlay.style.left = state.adminPlacement.xPct.toFixed(2) + '%';
+          dom.adminSigOverlay.style.top = state.adminPlacement.yPct.toFixed(2) + '%';
+          dom.adminPlacementSummary.textContent =
+            'Posizione personalizzata: Pagina ' + state.adminPlacement.page +
+            ' (X: ' + state.adminPlacement.xPct.toFixed(1) + '%, Y: ' + state.adminPlacement.yPct.toFixed(1) + '%)';
+        } else {
+          const box = CONFIG.SIGNATURE_BOX;
+          const refW = pageWidthPt || 595.28;
+          const refH = pageHeightPt || 841.89;
+          const defXPct = Math.max(0, ((refW - box.width - box.marginRight) / refW) * 100);
+          const defYPct = Math.max(0, ((refH - box.marginBottom - (box.height + 16)) / refH) * 100);
+          dom.adminSigOverlay.style.left = defXPct.toFixed(2) + '%';
+          dom.adminSigOverlay.style.top = defYPct.toFixed(2) + '%';
+          dom.adminPlacementSummary.textContent = 'Default: ultima pagina, in basso a destra';
+        }
+      }
+
       async function handleGenerateClientLink() {
         const selectedOption = dom.adminPdfSelect.options[dom.adminPdfSelect.selectedIndex];
         const fileId = dom.adminPdfSelect.value;
@@ -1504,6 +1780,12 @@
         }
         if (clientEmail) {
           finalUrl += '&email=' + encodeURIComponent(clientEmail);
+        }
+        if (state.adminPlacement.custom && state.adminPlacement.page) {
+          finalUrl +=
+            '&sigPage=' + encodeURIComponent(state.adminPlacement.page) +
+            '&sigX=' + encodeURIComponent(state.adminPlacement.xPct.toFixed(2)) +
+            '&sigY=' + encodeURIComponent(state.adminPlacement.yPct.toFixed(2));
         }
 
         dom.adminGeneratedUrl.value = finalUrl;
@@ -1631,6 +1913,13 @@
       // ======================================================================
       async function initClientSignMode(params) {
         state.fileId = params.fileId;
+
+        const parsedPage = parseInt(params.sigPage, 10);
+        const parsedX = parseFloat(params.sigX);
+        const parsedY = parseFloat(params.sigY);
+        state.sigPage = !isNaN(parsedPage) && parsedPage >= 1 ? parsedPage : null;
+        state.sigX = !isNaN(parsedX) && parsedX >= 0 && parsedX <= 100 ? parsedX : null;
+        state.sigY = !isNaN(parsedY) && parsedY >= 0 && parsedY <= 100 ? parsedY : null;
 
         dom.headerDocMeta.classList.remove('hidden');
         dom.readingProgressTrack.classList.remove('hidden');
@@ -2052,27 +2341,40 @@
           const sigImage = await pdfDoc.embedPng(sigPngBytes);
 
           const pages = pdfDoc.getPages();
-          const lastPage = pages[pages.length - 1];
-          const { width: pageW } = lastPage.getSize();
+          const pageIndex = (state.sigPage && state.sigPage >= 1 && state.sigPage <= pages.length)
+            ? state.sigPage - 1
+            : pages.length - 1;
+          const targetPage = pages[pageIndex];
+          const { width: pageW, height: pageH } = targetPage.getSize();
 
           const box = CONFIG.SIGNATURE_BOX;
-          const targetX = box.x !== null ? box.x : pageW - box.width - box.marginRight;
-          const targetY = box.y !== null ? box.y : box.marginBottom;
+          const totalBoxH = box.height + 16;
+          let targetX;
+          let targetY;
+
+          if (state.sigX !== null && state.sigY !== null) {
+            targetX = Math.max(0, Math.min(pageW - box.width, (state.sigX / 100) * pageW));
+            const topY = (state.sigY / 100) * pageH;
+            targetY = Math.max(0, Math.min(pageH - totalBoxH, pageH - topY - totalBoxH));
+          } else {
+            targetX = box.x !== null ? box.x : pageW - box.width - box.marginRight;
+            targetY = box.y !== null ? box.y : box.marginBottom;
+          }
 
           const imgDims = sigImage.scaleToFit(box.width - 12, box.height - 10);
           const imgX = targetX + (box.width - imgDims.width) / 2;
           const imgY = targetY + 18 + (box.height - 18 - imgDims.height) / 2;
 
-          lastPage.drawRectangle({
+          targetPage.drawRectangle({
             x: targetX,
             y: targetY,
             width: box.width,
-            height: box.height + 16,
+            height: totalBoxH,
             borderColor: rgb(0.78, 0.82, 0.88),
             borderWidth: 0.75,
           });
 
-          lastPage.drawImage(sigImage, {
+          targetPage.drawImage(sigImage, {
             x: imgX,
             y: imgY,
             width: imgDims.width,
@@ -2085,14 +2387,14 @@
           const captionLine1 = sanitizePdfText('Firmato elettronicamente da ' + signerName);
           const captionLine2 = sanitizePdfText('il ' + serverTime.serverLocal + ' (' + serverTime.serverTz + ')');
 
-          lastPage.drawText(captionLine1, {
+          targetPage.drawText(captionLine1, {
             x: targetX + 6,
             y: targetY + 11,
             size: 6.5,
             font: fontBold,
             color: rgb(0.06, 0.16, 0.26),
           });
-          lastPage.drawText(captionLine2, {
+          targetPage.drawText(captionLine2, {
             x: targetX + 6,
             y: targetY + 3.5,
             size: 6.5,
