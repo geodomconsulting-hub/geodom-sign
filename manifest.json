@@ -1,0 +1,17 @@
+{
+  "short_name": "GEODOM Sign",
+  "name": "GEODOM Sign - Firma Documenti",
+  "icons": [
+    {
+      "src": "assets/icon-geodom-sign.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any maskable"
+    }
+  ],
+  "start_url": "./index.html",
+  "background_color": "#ffffff",
+  "theme_color": "#c00000",
+  "display": "standalone",
+  "orientation": "portrait"
+}
