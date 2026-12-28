@@ -400,17 +400,17 @@
               Clicca <strong>+ Aggiungi punto firma su questa pagina</strong> per inserire uno o più riquadri (<strong>FIRMA 1</strong>, <strong>FIRMA 2</strong>...), poi trascinali liberamente sul foglio.
             </p>
 
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 items-start">
-              <div class="lg:col-span-2 bg-slate-200/80 rounded-lg p-3">
-                <div id="admin-preview-stage" class="shadow-md bg-white select-none cursor-crosshair" style="position: relative; display: inline-block; width: 100%; height: auto;">
-                  <canvas id="admin-preview-canvas" class="block w-full h-auto"></canvas>
-                  <div id="admin-overlays-layer" class="absolute inset-0 pointer-events-none"></div>
-                </div>
-              </div>
+            <div class="space-y-3">
               <div class="bg-white rounded-lg border border-slate-200 p-3 space-y-2">
                 <h4 class="text-xs font-bold uppercase tracking-wider text-geodom-navy">Punti firma inseriti</h4>
                 <div id="admin-points-list" class="space-y-1.5 text-xs text-slate-600">
                   <p class="text-slate-400 italic">Default: 1 firma sull'ultima pagina in basso a destra.</p>
+                </div>
+              </div>
+              <div class="bg-slate-200/80 rounded-lg p-3">
+                <div id="admin-preview-stage" class="shadow-md bg-white select-none cursor-crosshair" style="position: relative; display: inline-block; width: 100%; height: auto;">
+                  <canvas id="admin-preview-canvas" class="block w-full h-auto"></canvas>
+                  <div id="admin-overlays-layer" class="absolute inset-0 pointer-events-none"></div>
                 </div>
               </div>
             </div>
@@ -1728,7 +1728,8 @@
         if (!state.adminPreviewPdf) return;
         const page = await state.adminPreviewPdf.getPage(state.adminPreviewPage);
         const baseViewport = page.getViewport({ scale: 1 });
-        const targetWidth = Math.min(620, Math.max(300, dom.adminPlacementBody.clientWidth - 40));
+        const containerW = (dom.adminPreviewStage.parentElement && dom.adminPreviewStage.parentElement.clientWidth) || dom.adminPlacementBody.clientWidth;
+        const targetWidth = Math.min(640, Math.max(260, containerW - 24));
         const scale = targetWidth / baseViewport.width;
         const viewport = page.getViewport({ scale: scale });
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -1737,8 +1738,8 @@
         const ctx = canvas.getContext('2d', { alpha: false });
         canvas.width = Math.floor(viewport.width * dpr);
         canvas.height = Math.floor(viewport.height * dpr);
-        canvas.style.width = Math.floor(viewport.width) + 'px';
-        canvas.style.height = Math.floor(viewport.height) + 'px';
+        canvas.style.width = '100%';
+        canvas.style.height = 'auto';
 
         await page.render({
           canvasContext: ctx,
