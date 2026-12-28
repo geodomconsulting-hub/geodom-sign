@@ -386,24 +386,31 @@
                   Pagina successiva &rarr;
                 </button>
               </div>
-              <button id="btn-reset-placement" type="button" class="px-3 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-semibold text-geodom-navy hover:bg-slate-100">
-                Ripristina posizione default (in basso a destra)
-              </button>
+              <div class="flex flex-wrap items-center gap-2">
+                <button id="btn-add-sig-point" type="button" class="px-3 py-1.5 rounded-md bg-red-600 text-white text-xs font-bold hover:bg-red-700 transition shadow-xs">
+                  + Aggiungi punto firma su questa pagina
+                </button>
+                <button id="btn-reset-placement" type="button" class="px-3 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-semibold text-geodom-navy hover:bg-slate-100">
+                  Ripristina 1 firma default (ultima pagina in basso a destra)
+                </button>
+              </div>
             </div>
 
             <p class="text-[11px] text-slate-500">
-              Trascina il riquadro <strong>AREA FIRMA</strong> oppure clicca su un punto qualsiasi della pagina per posizionare il timbro.
+              Clicca <strong>+ Aggiungi punto firma su questa pagina</strong> per inserire uno o più riquadri (<strong>FIRMA 1</strong>, <strong>FIRMA 2</strong>...), poi trascinali liberamente sul foglio.
             </p>
 
-            <div class="bg-slate-200/80 rounded-lg p-3">
-              <div id="admin-preview-stage" class="shadow-md bg-white select-none cursor-crosshair" style="position: relative; display: inline-block; width: 100%; height: auto;">
-                <canvas id="admin-preview-canvas" class="block w-full h-auto"></canvas>
-                <div
-                  id="admin-sig-overlay"
-                  class="absolute border-2 border-dashed border-red-600 bg-red-500/15 rounded-xs flex flex-col items-center justify-center cursor-move touch-none select-none shadow-xs"
-                  style="left: 60%; top: 82%; width: 31%; height: 9%;"
-                >
-                  <span class="text-[10px] sm:text-xs font-bold tracking-wider text-red-700 bg-white/85 px-1.5 py-0.5 rounded pointer-events-none">AREA FIRMA</span>
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 items-start">
+              <div class="lg:col-span-2 bg-slate-200/80 rounded-lg p-3">
+                <div id="admin-preview-stage" class="shadow-md bg-white select-none cursor-crosshair" style="position: relative; display: inline-block; width: 100%; height: auto;">
+                  <canvas id="admin-preview-canvas" class="block w-full h-auto"></canvas>
+                  <div id="admin-overlays-layer" class="absolute inset-0 pointer-events-none"></div>
+                </div>
+              </div>
+              <div class="bg-white rounded-lg border border-slate-200 p-3 space-y-2">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-geodom-navy">Punti firma inseriti</h4>
+                <div id="admin-points-list" class="space-y-1.5 text-xs text-slate-600">
+                  <p class="text-slate-400 italic">Default: 1 firma sull'ultima pagina in basso a destra.</p>
                 </div>
               </div>
             </div>
@@ -896,10 +903,9 @@
         adminPreviewPdf: null,
         adminPreviewPage: 1,
         adminPreviewTotal: 1,
-        adminPlacement: { custom: false, page: null, xPct: null, yPct: null, wPct: 31.08, hPct: 9.26 },
-        sigPage: null,
-        sigX: null,
-        sigY: null,
+        adminBoxSize: { wPct: 31.08, hPct: 9.26 },
+        signaturePositions: [],
+        sigPoints: [],
       };
 
       // ======================================================================
@@ -954,10 +960,12 @@
         btnAdminNextPage: document.getElementById('btn-admin-next-page'),
         adminPreviewPageNum: document.getElementById('admin-preview-page-num'),
         adminPreviewPageCount: document.getElementById('admin-preview-page-count'),
+        btnAddSigPoint: document.getElementById('btn-add-sig-point'),
         btnResetPlacement: document.getElementById('btn-reset-placement'),
         adminPreviewStage: document.getElementById('admin-preview-stage'),
         adminPreviewCanvas: document.getElementById('admin-preview-canvas'),
-        adminSigOverlay: document.getElementById('admin-sig-overlay'),
+        adminOverlaysLayer: document.getElementById('admin-overlays-layer'),
+        adminPointsList: document.getElementById('admin-points-list'),
         btnGenerateLink: document.getElementById('btn-generate-link'),
         adminResultBox: document.getElementById('admin-result-box'),
         adminCopyFeedback: document.getElementById('admin-copy-feedback'),
@@ -1097,6 +1105,7 @@
             tel: urlParams.get('tel') || urlParams.get('telefono') || urlParams.get('phone') || '',
             email: urlParams.get('email') || '',
             date: urlParams.get('date') || '',
+            sigPoints: urlParams.get('sigPoints') || '',
             sigPage: urlParams.get('sigPage') || '',
             sigX: urlParams.get('sigX') || '',
             sigY: urlParams.get('sigY') || '',
@@ -1114,6 +1123,7 @@
                   tel: p.tel || p.telefono || p.phone || fallback.tel,
                   email: p.email || fallback.email,
                   date: p.date || fallback.date,
+                  sigPoints: p.sigPoints || fallback.sigPoints,
                   sigPage: p.sigPage || fallback.sigPage,
                   sigX: p.sigX || fallback.sigX,
                   sigY: p.sigY || fallback.sigY,
@@ -1614,6 +1624,10 @@
           }
         });
 
+        dom.btnAddSigPoint.addEventListener('click', () => {
+          addSignaturePointOnCurrentPage();
+        });
+
         dom.btnResetPlacement.addEventListener('click', () => {
           resetAdminPlacement();
           if (state.adminPreviewPdf) {
@@ -1622,48 +1636,64 @@
           }
         });
 
-        // Trascinamento riquadro AREA FIRMA e click su qualsiasi punto della pagina
-        let dragging = false;
-        let dragOffsetX = 0;
-        let dragOffsetY = 0;
-
-        dom.adminSigOverlay.addEventListener('pointerdown', (e) => {
-          e.stopPropagation();
-          dragging = true;
-          dom.adminSigOverlay.setPointerCapture(e.pointerId);
-          const ovRect = dom.adminSigOverlay.getBoundingClientRect();
-          dragOffsetX = e.clientX - ovRect.left;
-          dragOffsetY = e.clientY - ovRect.top;
-        });
-
-        dom.adminSigOverlay.addEventListener('pointermove', (e) => {
-          if (!dragging) return;
-          const rect = dom.adminPreviewCanvas.getBoundingClientRect();
-          const boxRect = dom.adminSigOverlay.getBoundingClientRect();
-          if (!rect.width || !rect.height) return;
-
-          const maxX = Math.max(0, rect.width - boxRect.width);
-          const maxY = Math.max(0, rect.height - boxRect.height);
-          const newX = Math.max(0, Math.min(maxX, e.clientX - rect.left - dragOffsetX));
-          const newY = Math.max(0, Math.min(maxY, e.clientY - rect.top - dragOffsetY));
-          setCustomPlacementFromPixels(newX, newY, rect.width, rect.height);
-        });
-
-        const stopDrag = () => { dragging = false; };
-        dom.adminSigOverlay.addEventListener('pointerup', stopDrag);
-        dom.adminSigOverlay.addEventListener('pointercancel', stopDrag);
-
+        // Clic su un punto qualsiasi della pagina: se non ci sono ancora punti personalizzati ne crea 1,
+        // altrimenti sposta l'ultimo punto presente su questa pagina (o ne aggiunge uno su questa pagina).
         dom.adminPreviewStage.addEventListener('click', (e) => {
-          if (e.target === dom.adminSigOverlay) return;
+          if (e.target.closest('[data-sig-box]')) return;
           const rect = dom.adminPreviewCanvas.getBoundingClientRect();
-          const boxRect = dom.adminSigOverlay.getBoundingClientRect();
           if (!rect.width || !rect.height) return;
 
-          const maxX = Math.max(0, rect.width - boxRect.width);
-          const maxY = Math.max(0, rect.height - boxRect.height);
-          const newX = Math.max(0, Math.min(maxX, e.clientX - rect.left - boxRect.width / 2));
-          const newY = Math.max(0, Math.min(maxY, e.clientY - rect.top - boxRect.height / 2));
-          setCustomPlacementFromPixels(newX, newY, rect.width, rect.height);
+          const boxW = (state.adminBoxSize.wPct / 100) * rect.width;
+          const boxH = (state.adminBoxSize.hPct / 100) * rect.height;
+          const maxX = Math.max(0, rect.width - boxW);
+          const maxY = Math.max(0, rect.height - boxH);
+          const newX = Math.max(0, Math.min(maxX, e.clientX - rect.left - boxW / 2));
+          const newY = Math.max(0, Math.min(maxY, e.clientY - rect.top - boxH / 2));
+          const xPct = (newX / rect.width) * 100;
+          const yPct = (newY / rect.height) * 100;
+
+          const pagePoints = state.signaturePositions.filter((pt) => pt.page === state.adminPreviewPage);
+          if (pagePoints.length > 0) {
+            const targetPt = pagePoints[pagePoints.length - 1];
+            targetPt.xPct = xPct;
+            targetPt.yPct = yPct;
+          } else {
+            state.signaturePositions.push({
+              id: 'sp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+              page: state.adminPreviewPage,
+              xPct: xPct,
+              yPct: yPct,
+              label: 'FIRMA ' + (state.signaturePositions.length + 1),
+            });
+          }
+          renumberSignaturePositions();
+          renderAdminOverlays();
+          renderAdminPointsList();
+        });
+      }
+
+      function addSignaturePointOnCurrentPage() {
+        const wPct = state.adminBoxSize.wPct;
+        const hPct = state.adminBoxSize.hPct;
+        const samePageCount = state.signaturePositions.filter((pt) => pt.page === state.adminPreviewPage).length;
+        const baseXPct = Math.max(2, Math.min(100 - wPct, 60 - samePageCount * 8));
+        const baseYPct = Math.max(2, Math.min(100 - hPct, 78 - samePageCount * 12));
+
+        state.signaturePositions.push({
+          id: 'sp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          page: state.adminPreviewPage,
+          xPct: baseXPct,
+          yPct: baseYPct,
+          label: 'FIRMA ' + (state.signaturePositions.length + 1),
+        });
+        renumberSignaturePositions();
+        renderAdminOverlays();
+        renderAdminPointsList();
+      }
+
+      function renumberSignaturePositions() {
+        state.signaturePositions.forEach((pt, idx) => {
+          pt.label = 'FIRMA ' + (idx + 1);
         });
       }
 
@@ -1686,8 +1716,8 @@
           });
           state.adminPreviewPdf = await task.promise;
           state.adminPreviewTotal = state.adminPreviewPdf.numPages;
-          state.adminPreviewPage = state.adminPlacement.custom && state.adminPlacement.page
-            ? Math.min(state.adminPlacement.page, state.adminPreviewTotal)
+          state.adminPreviewPage = state.signaturePositions.length > 0
+            ? Math.min(state.signaturePositions[0].page, state.adminPreviewTotal)
             : state.adminPreviewTotal;
         }
 
@@ -1719,56 +1749,182 @@
         // Calcola proporzioni reali del timbro finale sulla pagina PDF
         const box = CONFIG.SIGNATURE_BOX;
         const totalBoxH = box.height + 16;
-        state.adminPlacement.wPct = (box.width / baseViewport.width) * 100;
-        state.adminPlacement.hPct = (totalBoxH / baseViewport.height) * 100;
+        state.adminBoxSize.wPct = (box.width / baseViewport.width) * 100;
+        state.adminBoxSize.hPct = (totalBoxH / baseViewport.height) * 100;
 
         dom.adminPreviewPageNum.textContent = state.adminPreviewPage;
         dom.adminPreviewPageCount.textContent = state.adminPreviewTotal;
         dom.btnAdminPrevPage.disabled = state.adminPreviewPage <= 1;
         dom.btnAdminNextPage.disabled = state.adminPreviewPage >= state.adminPreviewTotal;
 
-        updateOverlayBoxVisual(baseViewport.width, baseViewport.height);
-      }
-
-      function setCustomPlacementFromPixels(newX, newY, canvasW, canvasH) {
-        state.adminPlacement.custom = true;
-        state.adminPlacement.page = state.adminPreviewPage;
-        state.adminPlacement.xPct = (newX / canvasW) * 100;
-        state.adminPlacement.yPct = (newY / canvasH) * 100;
-
-        updateOverlayBoxVisual();
+        renderAdminOverlays(baseViewport.width, baseViewport.height);
+        renderAdminPointsList();
       }
 
       function resetAdminPlacement() {
-        state.adminPlacement.custom = false;
-        state.adminPlacement.page = null;
-        state.adminPlacement.xPct = null;
-        state.adminPlacement.yPct = null;
-        updateOverlayBoxVisual();
+        state.signaturePositions = [];
+        renderAdminOverlays();
+        renderAdminPointsList();
       }
 
-      function updateOverlayBoxVisual(pageWidthPt, pageHeightPt) {
-        const wPct = state.adminPlacement.wPct;
-        const hPct = state.adminPlacement.hPct;
-        dom.adminSigOverlay.style.width = wPct.toFixed(2) + '%';
-        dom.adminSigOverlay.style.height = hPct.toFixed(2) + '%';
+      function renderAdminOverlays(pageWidthPt, pageHeightPt) {
+        dom.adminOverlaysLayer.innerHTML = '';
+        const wPct = state.adminBoxSize.wPct;
+        const hPct = state.adminBoxSize.hPct;
 
-        if (state.adminPlacement.custom && state.adminPlacement.xPct !== null && state.adminPlacement.yPct !== null) {
-          dom.adminSigOverlay.style.left = state.adminPlacement.xPct.toFixed(2) + '%';
-          dom.adminSigOverlay.style.top = state.adminPlacement.yPct.toFixed(2) + '%';
-          dom.adminPlacementSummary.textContent =
-            'Posizione personalizzata: Pagina ' + state.adminPlacement.page +
-            ' (X: ' + state.adminPlacement.xPct.toFixed(1) + '%, Y: ' + state.adminPlacement.yPct.toFixed(1) + '%)';
-        } else {
-          const box = CONFIG.SIGNATURE_BOX;
-          const refW = pageWidthPt || 595.28;
-          const refH = pageHeightPt || 841.89;
-          const defXPct = Math.max(0, ((refW - box.width - box.marginRight) / refW) * 100);
-          const defYPct = Math.max(0, ((refH - box.marginBottom - (box.height + 16)) / refH) * 100);
-          dom.adminSigOverlay.style.left = defXPct.toFixed(2) + '%';
-          dom.adminSigOverlay.style.top = defYPct.toFixed(2) + '%';
-          dom.adminPlacementSummary.textContent = 'Default: ultima pagina, in basso a destra';
+        const currentPoints = state.signaturePositions.filter((pt) => pt.page === state.adminPreviewPage);
+
+        if (state.signaturePositions.length === 0) {
+          // Mostra il segnaposto default in basso a destra sull'ultima pagina
+          if (state.adminPreviewPage === state.adminPreviewTotal) {
+            const box = CONFIG.SIGNATURE_BOX;
+            const refW = pageWidthPt || 595.28;
+            const refH = pageHeightPt || 841.89;
+            const defXPct = Math.max(0, ((refW - box.width - box.marginRight) / refW) * 100);
+            const defYPct = Math.max(0, ((refH - box.marginBottom - (box.height + 16)) / refH) * 100);
+            const el = createOverlayBoxElement({
+              id: 'default',
+              label: 'FIRMA 1 (Default)',
+              xPct: defXPct,
+              yPct: defYPct,
+              wPct: wPct,
+              hPct: hPct,
+              isDefault: true,
+            });
+            dom.adminOverlaysLayer.appendChild(el);
+          }
+          dom.adminPlacementSummary.textContent = 'Default: 1 firma (ultima pagina, in basso a destra)';
+          return;
         }
+
+        currentPoints.forEach((pt) => {
+          const el = createOverlayBoxElement({
+            id: pt.id,
+            label: pt.label,
+            xPct: pt.xPct,
+            yPct: pt.yPct,
+            wPct: wPct,
+            hPct: hPct,
+            isDefault: false,
+          });
+          dom.adminOverlaysLayer.appendChild(el);
+        });
+
+        dom.adminPlacementSummary.textContent =
+          state.signaturePositions.length + ' punt' + (state.signaturePositions.length === 1 ? 'o' : 'i') + ' firma configurat' + (state.signaturePositions.length === 1 ? 'o' : 'i');
+      }
+
+      function createOverlayBoxElement({ id, label, xPct, yPct, wPct, hPct, isDefault }) {
+        const el = document.createElement('div');
+        el.dataset.sigBox = id;
+        el.className = 'pointer-events-auto absolute border-2 border-dashed border-red-600 bg-red-500/15 rounded-xs flex flex-col items-center justify-center cursor-move touch-none select-none shadow-xs';
+        el.style.left = xPct.toFixed(2) + '%';
+        el.style.top = yPct.toFixed(2) + '%';
+        el.style.width = wPct.toFixed(2) + '%';
+        el.style.height = hPct.toFixed(2) + '%';
+
+        const span = document.createElement('span');
+        span.className = 'text-[10px] sm:text-xs font-bold tracking-wider text-red-700 bg-white/90 px-1.5 py-0.5 rounded pointer-events-none';
+        span.textContent = label;
+        el.appendChild(span);
+
+        let dragging = false;
+        let dragOffsetX = 0;
+        let dragOffsetY = 0;
+        let activePt = null;
+
+        el.addEventListener('pointerdown', (e) => {
+          e.stopPropagation();
+          dragging = true;
+          el.setPointerCapture(e.pointerId);
+          const ovRect = el.getBoundingClientRect();
+          dragOffsetX = e.clientX - ovRect.left;
+          dragOffsetY = e.clientY - ovRect.top;
+
+          if (isDefault) {
+            // Converti subito il punto default in un punto personalizzato trascinabile
+            const pt = {
+              id: 'sp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+              page: state.adminPreviewPage,
+              xPct: xPct,
+              yPct: yPct,
+              label: 'FIRMA 1',
+            };
+            state.signaturePositions.push(pt);
+            activePt = pt;
+            isDefault = false;
+            span.textContent = pt.label;
+          } else {
+            activePt = state.signaturePositions.find((p) => p.id === id) || null;
+          }
+        });
+
+        el.addEventListener('pointermove', (e) => {
+          if (!dragging || !activePt) return;
+          const rect = dom.adminPreviewCanvas.getBoundingClientRect();
+          const boxRect = el.getBoundingClientRect();
+          if (!rect.width || !rect.height) return;
+
+          const maxX = Math.max(0, rect.width - boxRect.width);
+          const maxY = Math.max(0, rect.height - boxRect.height);
+          const newX = Math.max(0, Math.min(maxX, e.clientX - rect.left - dragOffsetX));
+          const newY = Math.max(0, Math.min(maxY, e.clientY - rect.top - dragOffsetY));
+
+          activePt.xPct = (newX / rect.width) * 100;
+          activePt.yPct = (newY / rect.height) * 100;
+          el.style.left = activePt.xPct.toFixed(2) + '%';
+          el.style.top = activePt.yPct.toFixed(2) + '%';
+          renderAdminPointsList();
+        });
+
+        const stopDrag = () => {
+          if (!dragging) return;
+          dragging = false;
+          renderAdminPointsList();
+        };
+        el.addEventListener('pointerup', stopDrag);
+        el.addEventListener('pointercancel', stopDrag);
+
+        return el;
+      }
+
+      function renderAdminPointsList() {
+        const container = dom.adminPointsList;
+        container.innerHTML = '';
+
+        if (state.signaturePositions.length === 0) {
+          container.innerHTML = '<p class="text-slate-400 italic">Default: 1 firma sull\'ultima pagina in basso a destra.</p>';
+          return;
+        }
+
+        state.signaturePositions.forEach((pt, idx) => {
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-md px-2.5 py-1.5';
+
+          const infoBtn = document.createElement('button');
+          infoBtn.type = 'button';
+          infoBtn.className = 'text-left text-geodom-navy hover:underline font-medium truncate';
+          infoBtn.textContent = (idx + 1) + '. Pagina ' + pt.page + ' — x:' + Math.round(pt.xPct) + '%, y:' + Math.round(pt.yPct) + '%';
+          infoBtn.addEventListener('click', async () => {
+            state.adminPreviewPage = pt.page;
+            await renderAdminPlacementPage();
+          });
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'text-[11px] font-semibold text-red-600 hover:text-red-800 shrink-0';
+          delBtn.textContent = 'Elimina';
+          delBtn.addEventListener('click', () => {
+            state.signaturePositions = state.signaturePositions.filter((item) => item.id !== pt.id);
+            renumberSignaturePositions();
+            renderAdminOverlays();
+            renderAdminPointsList();
+          });
+
+          row.appendChild(infoBtn);
+          row.appendChild(delBtn);
+          container.appendChild(row);
+        });
       }
 
       async function handleGenerateClientLink() {
@@ -1794,11 +1950,13 @@
         if (clientEmail) {
           finalUrl += '&email=' + encodeURIComponent(clientEmail);
         }
-        if (state.adminPlacement.custom && state.adminPlacement.page) {
-          finalUrl +=
-            '&sigPage=' + encodeURIComponent(state.adminPlacement.page) +
-            '&sigX=' + encodeURIComponent(state.adminPlacement.xPct.toFixed(2)) +
-            '&sigY=' + encodeURIComponent(state.adminPlacement.yPct.toFixed(2));
+        if (state.signaturePositions.length > 0) {
+          const compactPoints = state.signaturePositions.map((pt) => ({
+            p: pt.page,
+            x: Number(pt.xPct.toFixed(2)),
+            y: Number(pt.yPct.toFixed(2)),
+          }));
+          finalUrl += '&sigPoints=' + encodeURIComponent(JSON.stringify(compactPoints));
         }
 
         dom.adminGeneratedUrl.value = finalUrl;
@@ -1926,13 +2084,39 @@
       // ======================================================================
       async function initClientSignMode(params) {
         state.fileId = params.fileId;
+        state.sigPoints = [];
 
-        const parsedPage = parseInt(params.sigPage, 10);
-        const parsedX = parseFloat(params.sigX);
-        const parsedY = parseFloat(params.sigY);
-        state.sigPage = !isNaN(parsedPage) && parsedPage >= 1 ? parsedPage : null;
-        state.sigX = !isNaN(parsedX) && parsedX >= 0 && parsedX <= 100 ? parsedX : null;
-        state.sigY = !isNaN(parsedY) && parsedY >= 0 && parsedY <= 100 ? parsedY : null;
+        if (params.sigPoints) {
+          try {
+            const parsed = JSON.parse(params.sigPoints);
+            if (Array.isArray(parsed)) {
+              parsed.forEach((pt) => {
+                const pNum = parseInt(pt.p, 10);
+                const xVal = parseFloat(pt.x);
+                const yVal = parseFloat(pt.y);
+                if (!isNaN(pNum) && pNum >= 1 && !isNaN(xVal) && !isNaN(yVal)) {
+                  state.sigPoints.push({
+                    p: pNum,
+                    x: Math.max(0, Math.min(100, xVal)),
+                    y: Math.max(0, Math.min(100, yVal)),
+                  });
+                }
+              });
+            }
+          } catch (_) {}
+        } else {
+          // Retrocompatibilità con vecchi link (?sigPage=...&sigX=...&sigY=...)
+          const parsedPage = parseInt(params.sigPage, 10);
+          const parsedX = parseFloat(params.sigX);
+          const parsedY = parseFloat(params.sigY);
+          if (!isNaN(parsedPage) && parsedPage >= 1 && !isNaN(parsedX) && !isNaN(parsedY)) {
+            state.sigPoints.push({
+              p: parsedPage,
+              x: Math.max(0, Math.min(100, parsedX)),
+              y: Math.max(0, Math.min(100, parsedY)),
+            });
+          }
+        }
 
         dom.headerDocMeta.classList.remove('hidden');
         dom.readingProgressTrack.classList.remove('hidden');
@@ -2346,78 +2530,88 @@
           }
           state.signedAt = new Date(serverTime.serverIso);
 
-          showProcessing("2/4 · Apposizione sigillo grafico di firma sull'ultima pagina...");
+          showProcessing('2/4 · Apposizione sigillo grafico di firma sul documento...');
           const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
           const pdfDoc = await PDFDocument.load(state.originalPdfBytes);
 
           const sigPngBytes = await exportSignaturePngBytes();
           const sigImage = await pdfDoc.embedPng(sigPngBytes);
 
-          const pages = pdfDoc.getPages();
-          const pageIndex = (state.sigPage && state.sigPage >= 1 && state.sigPage <= pages.length)
-            ? state.sigPage - 1
-            : pages.length - 1;
-          const targetPage = pages[pageIndex];
-          const { width: pageW, height: pageH } = targetPage.getSize();
-
-          const box = CONFIG.SIGNATURE_BOX;
-          const totalBoxH = box.height + 16;
-          let targetX;
-          let targetY;
-
-          if (state.sigX !== null && state.sigY !== null) {
-            targetX = Math.max(0, Math.min(pageW - box.width, (state.sigX / 100) * pageW));
-            const topY = (state.sigY / 100) * pageH;
-            targetY = Math.max(0, Math.min(pageH - totalBoxH, pageH - topY - totalBoxH));
-          } else {
-            targetX = box.x !== null ? box.x : pageW - box.width - box.marginRight;
-            targetY = box.y !== null ? box.y : box.marginBottom;
-          }
-
-          const imgDims = sigImage.scaleToFit(box.width - 12, box.height - 10);
-          const imgX = targetX + (box.width - imgDims.width) / 2;
-          const imgY = targetY + 18 + (box.height - 18 - imgDims.height) / 2;
-
-          targetPage.drawRectangle({
-            x: targetX,
-            y: targetY,
-            width: box.width,
-            height: totalBoxH,
-            borderColor: rgb(0.78, 0.82, 0.88),
-            borderWidth: 0.75,
-          });
-
-          targetPage.drawImage(sigImage, {
-            x: imgX,
-            y: imgY,
-            width: imgDims.width,
-            height: imgDims.height,
-          });
-
           const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
           const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
 
+          const pages = pdfDoc.getPages();
+          const box = CONFIG.SIGNATURE_BOX;
+          const totalBoxH = box.height + 16;
+
+          const pointsToStamp = state.sigPoints.length > 0
+            ? state.sigPoints
+            : [{ p: pages.length, x: null, y: null }];
+
+          const stampedPageNumbers = [];
           const captionLine1 = sanitizePdfText('Firmato elettronicamente da ' + signerName);
           const captionLine2 = sanitizePdfText('il ' + serverTime.serverLocal + ' (' + serverTime.serverTz + ')');
 
-          targetPage.drawText(captionLine1, {
-            x: targetX + 6,
-            y: targetY + 11,
-            size: 6.5,
-            font: fontBold,
-            color: rgb(0.06, 0.16, 0.26),
-          });
-          targetPage.drawText(captionLine2, {
-            x: targetX + 6,
-            y: targetY + 3.5,
-            size: 6.5,
-            font: fontRegular,
-            color: rgb(0.3, 0.35, 0.42),
-          });
+          for (let idx = 0; idx < pointsToStamp.length; idx++) {
+            const pt = pointsToStamp[idx];
+            const pageIndex = (pt.p && pt.p >= 1 && pt.p <= pages.length)
+              ? pt.p - 1
+              : pages.length - 1;
+            const targetPage = pages[pageIndex];
+            const { width: pageW, height: pageH } = targetPage.getSize();
+
+            let targetX;
+            let targetY;
+            if (pt.x !== null && pt.y !== null) {
+              targetX = Math.max(0, Math.min(pageW - box.width, (pt.x / 100) * pageW));
+              const topY = (pt.y / 100) * pageH;
+              targetY = Math.max(0, Math.min(pageH - totalBoxH, pageH - topY - totalBoxH));
+            } else {
+              targetX = box.x !== null ? box.x : pageW - box.width - box.marginRight;
+              targetY = box.y !== null ? box.y : box.marginBottom;
+            }
+
+            const imgDims = sigImage.scaleToFit(box.width - 12, box.height - 10);
+            const imgX = targetX + (box.width - imgDims.width) / 2;
+            const imgY = targetY + 18 + (box.height - 18 - imgDims.height) / 2;
+
+            targetPage.drawRectangle({
+              x: targetX,
+              y: targetY,
+              width: box.width,
+              height: totalBoxH,
+              borderColor: rgb(0.78, 0.82, 0.88),
+              borderWidth: 0.75,
+            });
+
+            targetPage.drawImage(sigImage, {
+              x: imgX,
+              y: imgY,
+              width: imgDims.width,
+              height: imgDims.height,
+            });
+
+            targetPage.drawText(captionLine1, {
+              x: targetX + 6,
+              y: targetY + 11,
+              size: 6.5,
+              font: fontBold,
+              color: rgb(0.06, 0.16, 0.26),
+            });
+            targetPage.drawText(captionLine2, {
+              x: targetX + 6,
+              y: targetY + 3.5,
+              size: 6.5,
+              font: fontRegular,
+              color: rgb(0.3, 0.35, 0.42),
+            });
+
+            stampedPageNumbers.push(pageIndex + 1);
+          }
 
           showProcessing('3/4 · Generazione Certificato di Tracciamento (Audit Trail)...');
           const txUuid = generateUuidV4();
-          const auditMetadata = buildAuditMetadata(txUuid, hashPre, signerName, signerEmail, signerPhone, serverTime);
+          const auditMetadata = buildAuditMetadata(txUuid, hashPre, signerName, signerEmail, signerPhone, serverTime, stampedPageNumbers);
           await appendAuditTrailPage(pdfDoc, auditMetadata, fontRegular, fontBold);
 
           showProcessing('4/4 · Sigillatura finale SHA-256 e salvataggio su Google Drive...');
@@ -2474,7 +2668,7 @@
         return state.lockedSignerName || dom.signerName.value.trim();
       }
 
-      function buildAuditMetadata(txUuid, hashPre, signerName, signerEmail, signerPhone, serverTime) {
+      function buildAuditMetadata(txUuid, hashPre, signerName, signerEmail, signerPhone, serverTime, stampedPageNumbers) {
         const ua = navigator.userAgent;
         const deviceSummary = parseUserAgentSummary(ua);
         const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Rome';
@@ -2488,6 +2682,15 @@
           signatureMethodDesc = 'Firma Tipografica Digitata ("' + signerName + '")';
         }
 
+        const pageCounts = {};
+        (stampedPageNumbers || []).forEach((p) => {
+          pageCounts[p] = (pageCounts[p] || 0) + 1;
+        });
+        const uniquePages = Object.keys(pageCounts).map(Number).sort((a, b) => a - b);
+        const signedPagesSummary = uniquePages.length > 0
+          ? uniquePages.map((p) => 'Pagina ' + p + (pageCounts[p] > 1 ? ' (' + pageCounts[p] + ' firme)' : '')).join(', ')
+          : 'Ultima pagina';
+
         const serverSignedText =
           serverTime.serverLocal + ' (' + serverTime.serverTz + ') - Ora di sistema registrata sui server Google al momento della conferma di firma (non modificabile dal dispositivo del firmatario).';
 
@@ -2499,6 +2702,7 @@
           signerPhone: signerPhone || 'Non fornito',
           signerEmail: signerEmail || 'Non fornito',
           signatureMethod: signatureMethodDesc,
+          signedPagesSummary: signedPagesSummary,
           openedIso: state.openedAt.toISOString(),
           openedLocal: formatItalianDateTime(state.openedAt, true),
           signedIso: serverTime.serverIso,
@@ -2557,6 +2761,7 @@
           ['Telefono / WhatsApp Firmatario', meta.signerPhone],
           ['Indirizzo Email Firmatario', meta.signerEmail],
           ['Modalita di Sottoscrizione', meta.signatureMethod],
+          ['Pagine Sottoscritte', meta.signedPagesSummary || 'Ultima pagina'],
           ['Apertura Documento (ISO 8601)', meta.openedIso],
           ['Apertura Documento (Ora Locale IT)', meta.openedLocal],
           ['Riferimento Temporale di Sottoscrizione', meta.serverSignedText],
