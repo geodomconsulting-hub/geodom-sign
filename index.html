@@ -1194,6 +1194,9 @@
         dom.adminClientEmail.addEventListener('input', () => {
           dom.adminClientEmail.dataset.autofilled = '0';
         });
+        dom.adminDocTitle.addEventListener('input', () => {
+          dom.adminDocTitle.dataset.autofilled = '0';
+        });
         dom.btnGenerateLink.addEventListener('click', handleGenerateClientLink);
         dom.btnGmailShare.addEventListener('click', handleGmailShare);
         dom.btnCopyClientMessage.addEventListener('click', handleCopyClientMessage);
@@ -1468,9 +1471,16 @@
             dom.adminClientEmail.value = '';
           }
 
-          if (detected.name || detected.email || detected.phone) {
+          if (detected.title && (!dom.adminDocTitle.value.trim() || dom.adminDocTitle.dataset.autofilled === '1')) {
+            dom.adminDocTitle.value = detected.title;
+            dom.adminDocTitle.dataset.autofilled = '1';
+          } else if (!detected.title && dom.adminDocTitle.dataset.autofilled === '1') {
+            dom.adminDocTitle.value = '';
+          }
+
+          if (detected.name || detected.email || detected.phone || detected.title) {
             dom.adminDetectStatus.className = 'text-xs mt-1 font-medium text-emerald-700';
-            dom.adminDetectStatus.textContent = 'Dati committente proposti automaticamente dal documento (modificabili liberamente).';
+            dom.adminDetectStatus.textContent = 'Dati committente e oggetto proposti automaticamente dal documento (modificabili liberamente).';
           } else {
             dom.adminDetectStatus.className = 'text-xs mt-1 font-medium text-slate-500';
             dom.adminDetectStatus.textContent = 'Nessun committente rilevato automaticamente nel testo del PDF: inseriscilo manualmente.';
@@ -1484,7 +1494,7 @@
       }
 
       async function extractRecipientFromPdfBytes(pdfBytes, fileName) {
-        const result = { name: '', phone: '', email: '' };
+        const result = { name: '', phone: '', email: '', title: '' };
         try {
           if (!window.pdfjsLib) return extractRecipientFromFileName(fileName);
 
@@ -1568,10 +1578,60 @@
             const fromFile = extractRecipientFromFileName(fileName);
             if (fromFile.name) result.name = fromFile.name;
           }
+
+          // 4. Ricerca Oggetto / Titolo del Documento
+          const objLabelRegex = /^(?:oggetto|ogg\.?|rif\.?\s*oggetto)\s*[:\-–]?\s*(.*)$/i;
+          for (let i = 0; i < allLines.length; i++) {
+            const om = allLines[i].match(objLabelRegex);
+            if (!om) continue;
+            let objCandidate = (om[1] || '').trim();
+            if (!objCandidate && i + 1 < allLines.length) {
+              objCandidate = allLines[i + 1].trim();
+            }
+            objCandidate = cleanSubjectCandidate(objCandidate);
+            if (objCandidate) {
+              result.title = objCandidate;
+              break;
+            }
+          }
+
+          if (!result.title) {
+            const docHeadingRegex = /^(?:preventivo|contratto(?:\s+di\s+\S+)?|lettera\s+d['’]?\s*incarico|incarico\s+professionale|delega|verbale(?:\s+di\s+\S+)?|offerta(?:\s+economica)?|proposta(?:\s+di\s+\S+)?|relazione(?:\s+tecnica)?|perizia|stima|capitolato|disciplinare|accordo|scrittura\s+privata|dichiarazione|comunicazione|attestato|conferma\s+d['’]?\s*ordine)\b/i;
+            const headingLimit = Math.min(allLines.length, 30);
+            for (let i = 0; i < headingLimit; i++) {
+              const line = allLines[i];
+              if (!docHeadingRegex.test(line)) continue;
+              const cleaned = cleanSubjectCandidate(line);
+              if (cleaned) {
+                result.title = cleaned;
+                break;
+              }
+            }
+          }
+
+          if (!result.title) {
+            result.title = extractTitleFromFileName(fileName);
+          }
         } catch (_) {
           return extractRecipientFromFileName(fileName);
         }
         return result;
+      }
+
+      function cleanSubjectCandidate(str) {
+        if (!str) return '';
+        if (/geodom|www\.geodom\.it|info@geodom\.it|347\s*443\s*7936|IT\s*53\s*B\s*0885/i.test(str)) return '';
+        let s = str.replace(/^[:\-–\s,]+|[:\-–\s,;]+$/g, '').replace(/\s+/g, ' ').trim();
+        if (s.length < 5) return '';
+        if (s.length > 110) {
+          s = s.slice(0, 107).replace(/\s+\S*$/, '').trim() + '...';
+        }
+        return s;
+      }
+
+      function extractTitleFromFileName(fileName) {
+        if (!fileName) return '';
+        return fileName.replace(/\.pdf$/i, '').replace(/[_\-]+/g, ' ').replace(/\s+/g, ' ').trim();
       }
 
       function cleanRecipientCandidate(str) {
@@ -1586,7 +1646,7 @@
       }
 
       function extractRecipientFromFileName(fileName) {
-        const res = { name: '', phone: '', email: '' };
+        const res = { name: '', phone: '', email: '', title: extractTitleFromFileName(fileName) };
         if (!fileName) return res;
         let base = fileName.replace(/\.pdf$/i, '').replace(/[_\-]+/g, ' ');
         base = base.replace(/\b(?:preventivo|lettera|incarico|delega|verbale|contratto|geodom|consulting|sign|comunicazione|firmato|bozza|rev\d*|n\.?)\b/gi, ' ');
